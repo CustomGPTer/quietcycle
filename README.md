@@ -10,7 +10,43 @@
 
 ## About QuietCycle
 
-QuietCycle is a free Android period and cycle diary that has no internet permission, so nothing you log can leave your phone. Honest date ranges instead of a single guess, 44 short guides drawn from NHS pages, a PDF for your GP, a password-locked backup and discreet reminders. No adverts, no account.
+QuietCycle logs your periods and symptoms, shows your next period as an honest range and has 44 short guides drawn from NHS pages, with a PDF for your GP. It has no internet permission, so nothing leaves your phone.
+
+### Every day
+
+- **The cycle ring:** One look shows the day of your cycle, your period days and what is coming, drawn as a ring that fills as the cycle goes on.
+- **Logging in a few taps:** Flow, pain, the signs of a heavy period, body, mood, discharge and a note. Every tap is saved as you make it.
+- **A calendar you can edit:** Add or correct period days for any month in one go, including past periods, so the estimates start from your own pattern.
+
+### Honest estimates
+
+- **A range, not a single date:** Your next period is shown as a likely date with a range either side and a plain label for how sure the estimate is.
+- **Worked out from your own cycles:** It uses the middle value of your last six cycles, so one odd month does not throw it off. Nothing is assumed to be 28 days.
+- **Fertile days, clearly marked as an estimate:** Shown as a wide span using the NHS figures, with a reminder each time that it is not a method of contraception. You can switch them off.
+
+### For every stage
+
+- **Periods just started:** A setting that hides sex, contraception and pregnancy throughout, with five starter guides.
+- **Trying for a baby, and pregnancy:** NHS advice in the app's own words, with no "best day" prompts. In pregnancy the estimates pause and the weeks are counted.
+- **Perimenopause:** Extra symptoms to log, and a note when twelve months have passed without a period.
+
+### Understanding
+
+- **44 short guides:** Plain English, a minute or two each, on periods, pain, heavy bleeding, PMS, conditions, pregnancy and the menopause. Each names the NHS page it comes from and that page's review date.
+- **Worth mentioning to a GP:** Gentle cards when what you have logged matches something the NHS says to get checked, such as periods lasting longer than 7 days.
+- **Patterns, trends and a PMS diary:** See which symptoms come when, how your cycle lengths vary, and compare the week before a period with the week after.
+
+### Your record
+
+- **A report for your GP:** One or two pages as a PDF: your periods, cycle lengths, heavy-bleeding signs, pain and symptoms. Facts only, with a preview first.
+- **Backup and spreadsheet:** A backup file locked with your own password, and a plain spreadsheet of every logged day if you want one.
+- **Share an update:** A simple picture to send to a partner or parent through your own messaging app. The app itself sends nothing.
+
+### Private by design
+
+- **It cannot go online:** QuietCycle has no internet permission. There is no account, no server, no advertising and no tracking.
+- **Locked and discreet:** Encrypted on your phone, an optional PIN or fingerprint lock, screenshots blocked, and a home-screen name and icon of your choice.
+- **Reminders that give nothing away:** A reminder before your period and a daily nudge to log, both off until you switch them on, worded discreetly unless you choose otherwise.
 
 ## Download the QuietCycle APK
 
