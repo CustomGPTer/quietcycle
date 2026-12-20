@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No INTERNET permission, on purpose: this app cannot go online. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- Reminders only: to show a notification, and to set the reminders again after the phone restarts. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <queries>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
+    </queries>
+    <application
+        android:name=".QuietCycleApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher_ring"
+        android:roundIcon="@mipmap/ic_launcher_ring"
+        android:label="@string/label_quietcycle"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.QuietCycle">
+        <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:screenOrientation="portrait"/>
+        <activity-alias android:name=".L_ring_quietcycle" android:targetActivity=".MainActivity" android:exported="true" android:enabled="true" android:label="@string/label_quietcycle" android:icon="@mipmap/ic_launcher_ring" android:roundIcon="@mipmap/ic_launcher_ring">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_ring_journal" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_journal" android:icon="@mipmap/ic_launcher_ring" android:roundIcon="@mipmap/ic_launcher_ring">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_ring_notes" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_notes" android:icon="@mipmap/ic_launcher_ring" android:roundIcon="@mipmap/ic_launcher_ring">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_ring_daily" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_daily" android:icon="@mipmap/ic_launcher_ring" android:roundIcon="@mipmap/ic_launcher_ring">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_ring_diary" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_diary" android:icon="@mipmap/ic_launcher_ring" android:roundIcon="@mipmap/ic_launcher_ring">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_ring_planner" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_planner" android:icon="@mipmap/ic_launcher_ring" android:roundIcon="@mipmap/ic_launcher_ring">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_moon_quietcycle" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_quietcycle" android:icon="@mipmap/ic_launcher_moon" android:roundIcon="@mipmap/ic_launcher_moon">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_moon_journal" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_journal" android:icon="@mipmap/ic_launcher_moon" android:roundIcon="@mipmap/ic_launcher_moon">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_moon_notes" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_notes" android:icon="@mipmap/ic_launcher_moon" android:roundIcon="@mipmap/ic_launcher_moon">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_moon_daily" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_daily" android:icon="@mipmap/ic_launcher_moon" android:roundIcon="@mipmap/ic_launcher_moon">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_moon_diary" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_diary" android:icon="@mipmap/ic_launcher_moon" android:roundIcon="@mipmap/ic_launcher_moon">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_moon_planner" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_planner" android:icon="@mipmap/ic_launcher_moon" android:roundIcon="@mipmap/ic_launcher_moon">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_leaf_quietcycle" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_quietcycle" android:icon="@mipmap/ic_launcher_leaf" android:roundIcon="@mipmap/ic_launcher_leaf">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_leaf_journal" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_journal" android:icon="@mipmap/ic_launcher_leaf" android:roundIcon="@mipmap/ic_launcher_leaf">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_leaf_notes" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_notes" android:icon="@mipmap/ic_launcher_leaf" android:roundIcon="@mipmap/ic_launcher_leaf">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_leaf_daily" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_daily" android:icon="@mipmap/ic_launcher_leaf" android:roundIcon="@mipmap/ic_launcher_leaf">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_leaf_diary" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_diary" android:icon="@mipmap/ic_launcher_leaf" android:roundIcon="@mipmap/ic_launcher_leaf">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_leaf_planner" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_planner" android:icon="@mipmap/ic_launcher_leaf" android:roundIcon="@mipmap/ic_launcher_leaf">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_wave_quietcycle" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_quietcycle" android:icon="@mipmap/ic_launcher_wave" android:roundIcon="@mipmap/ic_launcher_wave">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_wave_journal" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_journal" android:icon="@mipmap/ic_launcher_wave" android:roundIcon="@mipmap/ic_launcher_wave">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_wave_notes" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_notes" android:icon="@mipmap/ic_launcher_wave" android:roundIcon="@mipmap/ic_launcher_wave">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_wave_daily" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_daily" android:icon="@mipmap/ic_launcher_wave" android:roundIcon="@mipmap/ic_launcher_wave">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_wave_diary" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_diary" android:icon="@mipmap/ic_launcher_wave" android:roundIcon="@mipmap/ic_launcher_wave">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_wave_planner" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_planner" android:icon="@mipmap/ic_launcher_wave" android:roundIcon="@mipmap/ic_launcher_wave">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_stone_quietcycle" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_quietcycle" android:icon="@mipmap/ic_launcher_stone" android:roundIcon="@mipmap/ic_launcher_stone">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_stone_journal" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_journal" android:icon="@mipmap/ic_launcher_stone" android:roundIcon="@mipmap/ic_launcher_stone">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_stone_notes" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_notes" android:icon="@mipmap/ic_launcher_stone" android:roundIcon="@mipmap/ic_launcher_stone">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_stone_daily" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_daily" android:icon="@mipmap/ic_launcher_stone" android:roundIcon="@mipmap/ic_launcher_stone">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_stone_diary" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_diary" android:icon="@mipmap/ic_launcher_stone" android:roundIcon="@mipmap/ic_launcher_stone">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_stone_planner" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_planner" android:icon="@mipmap/ic_launcher_stone" android:roundIcon="@mipmap/ic_launcher_stone">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_feather_quietcycle" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_quietcycle" android:icon="@mipmap/ic_launcher_feather" android:roundIcon="@mipmap/ic_launcher_feather">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_feather_journal" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_journal" android:icon="@mipmap/ic_launcher_feather" android:roundIcon="@mipmap/ic_launcher_feather">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_feather_notes" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_notes" android:icon="@mipmap/ic_launcher_feather" android:roundIcon="@mipmap/ic_launcher_feather">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_feather_daily" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_daily" android:icon="@mipmap/ic_launcher_feather" android:roundIcon="@mipmap/ic_launcher_feather">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_feather_diary" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_diary" android:icon="@mipmap/ic_launcher_feather" android:roundIcon="@mipmap/ic_launcher_feather">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_feather_planner" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_planner" android:icon="@mipmap/ic_launcher_feather" android:roundIcon="@mipmap/ic_launcher_feather">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_sun_quietcycle" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_quietcycle" android:icon="@mipmap/ic_launcher_sun" android:roundIcon="@mipmap/ic_launcher_sun">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_sun_journal" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_journal" android:icon="@mipmap/ic_launcher_sun" android:roundIcon="@mipmap/ic_launcher_sun">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_sun_notes" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_notes" android:icon="@mipmap/ic_launcher_sun" android:roundIcon="@mipmap/ic_launcher_sun">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_sun_daily" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_daily" android:icon="@mipmap/ic_launcher_sun" android:roundIcon="@mipmap/ic_launcher_sun">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_sun_diary" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_diary" android:icon="@mipmap/ic_launcher_sun" android:roundIcon="@mipmap/ic_launcher_sun">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_sun_planner" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_planner" android:icon="@mipmap/ic_launcher_sun" android:roundIcon="@mipmap/ic_launcher_sun">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_cloud_quietcycle" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_quietcycle" android:icon="@mipmap/ic_launcher_cloud" android:roundIcon="@mipmap/ic_launcher_cloud">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_cloud_journal" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_journal" android:icon="@mipmap/ic_launcher_cloud" android:roundIcon="@mipmap/ic_launcher_cloud">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_cloud_notes" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_notes" android:icon="@mipmap/ic_launcher_cloud" android:roundIcon="@mipmap/ic_launcher_cloud">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_cloud_daily" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_daily" android:icon="@mipmap/ic_launcher_cloud" android:roundIcon="@mipmap/ic_launcher_cloud">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_cloud_diary" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_diary" android:icon="@mipmap/ic_launcher_cloud" android:roundIcon="@mipmap/ic_launcher_cloud">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".L_cloud_planner" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="@string/label_planner" android:icon="@mipmap/ic_launcher_cloud" android:roundIcon="@mipmap/ic_launcher_cloud">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <receiver android:name=".ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+        <!-- Hands one file at a time (a report or a share card) to the app the person picks. Nothing else is reachable. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="uk.jj.quietcycle.share" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths"/>
+        </provider>
+    </application>
+</manifest>

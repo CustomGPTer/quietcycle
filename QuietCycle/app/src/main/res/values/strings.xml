@@ -1,0 +1,8 @@
+<resources>
+    <string name="label_quietcycle">QuietCycle</string>
+    <string name="label_journal">Journal</string>
+    <string name="label_notes">Notes</string>
+    <string name="label_daily">Daily</string>
+    <string name="label_diary">Diary</string>
+    <string name="label_planner">Planner</string>
+</resources>
