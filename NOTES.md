@@ -1,7 +1,8 @@
-QuietCycle 1.0.1 ties the app into TorusApps.com.
+QuietCycle 1.0.2
 
-- Settings > About: Website and Check for updates open torusapps.com/quietcycle/, More apps opens torusapps.com, plus new Privacy policy (torusapps.com/privacy/) and Email (hello@torusapps.com) rows. The app still has no internet access.
-- "Developed by Jonathan Jackson" shown under the version.
-- Android 12+ start-up screen now uses the app's own background colour in light and dark mode, with no icon so a disguised app name and icon still hold.
+New
+- QuietCycle is now open source under the GNU GPL version 3. Anyone can read the code, check what it does and build it themselves: github.com/CustomGPTer/quietcycle
+- Settings has an "Open source (GPL-3.0)" row that opens the source code and licence, and a credit line.
+- Each release is now checked automatically against the published source, file for file.
 
-Installs over the earlier version and keeps everything.
+Nothing else has changed. Install over your current QuietCycle to keep everything.
