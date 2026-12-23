@@ -76,11 +76,10 @@ fun Onboarding(store: Store, platform: Platform) {
 
     fun finish(withAnswers: Boolean) {
         if (withAnswers) {
-            lastStart?.let { start ->
-                val length = if (period in 1..10) period else Cycle.AVERAGE_PERIOD
-                store.setPeriodDays(on = (start until start + length).filter { it <= today }.toSet(), off = emptySet())
-            }
-            store.updateSettings { it.copy(onboarded = true, typicalCycle = cycle, typicalPeriod = period, hormonal = hormonal, firstPeriods = firstPeriods, sexLogging = sex && !firstPeriods) }
+            // Only the start day the person picked is recorded. The rest of that period is not guessed at: its usual length
+            // is kept as a setting, and the person can add the other days in the calendar.
+            lastStart?.let { start -> store.setPeriodDays(on = setOf(start), off = emptySet()) }
+            store.updateSettings { it.copy(onboarded = true, typicalCycle = cycle, typicalPeriod = period, hormonal = hormonal, firstPeriods = firstPeriods, sexLogging = sex && !firstPeriods, unconfirmedStart = lastStart ?: 0) }
         } else store.updateSettings { it.copy(onboarded = true) }
     }
 
@@ -241,7 +240,7 @@ private fun Honest(onDone: () -> Unit) {
         HonestPoint("It gives estimates, as ranges", "Bodies are not clocks, so you will see a most likely date with a range either side. The range narrows as you log more.")
         HonestPoint("It is not contraception", "The estimated fertile days come from dates alone. Do not rely on them to avoid pregnancy.")
         HonestPoint("It is a diary, not a doctor", "It is not a medical device and it does not diagnose anything. Where the NHS says something is worth mentioning to a GP, it will tell you, gently.")
-        HonestPoint("It is yours alone", "There is no copy anywhere else. If you delete the app or lose the phone, the diary goes with it. Backups you control are coming in a later version.")
+        HonestPoint("It is yours alone", "There is no copy anywhere else unless you make one. If you delete the app or lose the phone, the diary goes with it. To keep a copy, use Settings, Back up and export: it saves a password-protected file wherever you choose.")
         Gap(18.dp)
         PrimaryButton("I understand", Modifier.fillMaxWidth().testTag("understand"), onClick = onDone)
         Gap(20.dp)

@@ -65,15 +65,20 @@ object Insights {
 }
 
 /** One PMS diary item compared between the week before a period and the week after it ends. */
-data class PmsRow(val id: String, val label: String, val before: Float, val after: Float) {
+data class PmsRow(val id: String, val label: String, val before: Float, val after: Float, val beforeDays: Int = 0, val afterDays: Int = 0) {
     val higherBefore: Boolean get() = before - after >= Pms.CLEAR_GAP
 }
 
 data class PmsSummary(
-    /** Periods for which both weeks were recorded. Two are needed, as the NHS suggests at least 2 cycles. */
+    /** Periods with ratings on both sides: at least one rated day in the week before it and one in the week after it ended. */
     val comparisons: Int,
     val daysRecorded: Int,
     val rows: List<PmsRow>,
+    /** Periods whose two weeks have both passed while the diary was on, rated or not. */
+    val elapsed: Int = comparisons,
+    /** Rated days the averages are taken from, before and after. */
+    val beforeDays: Int = 0,
+    val afterDays: Int = 0,
 ) {
     val ready: Boolean get() = comparisons >= Pms.CYCLES_NEEDED
 }
@@ -84,15 +89,29 @@ object Pms {
     const val CLEAR_GAP = 0.5f
     private const val WEEK = 7
 
+    /**
+     * Compares each rated item between the week before a period and the week after it ends. Only periods rated on both
+     * sides are used, so the two averages always come from the same periods, and each item is averaged only over the days
+     * on which it was actually rated.
+     */
     fun summary(days: Map<Long, DayLog>, episodes: List<Episode>, start: Long, today: Long): PmsSummary {
-        val recorded = days.values.filter { it.day >= start && it.pms.isNotEmpty() }
-        // A period counts once the week before it and the week after it both fall inside the diary.
-        val usable = episodes.filter { it.start - WEEK >= start && it.end + WEEK <= today }
-        val beforeDays = usable.flatMap { e -> (e.start - WEEK until e.start) }.mapNotNull { days[it]?.pms?.takeIf { m -> m.isNotEmpty() } }
-        val afterDays = usable.flatMap { e -> (e.end + 1..e.end + WEEK) }.mapNotNull { days[it]?.pms?.takeIf { m -> m.isNotEmpty() } }
-        fun avg(list: List<Map<String, Int>>, id: String): Float = if (list.isEmpty()) 0f else list.sumOf { it[id] ?: 0 }.toFloat() / list.size
-        val rows = if (beforeDays.isEmpty() || afterDays.isEmpty()) emptyList() else Catalog.pms.map { PmsRow(it.id, it.label, avg(beforeDays, it.id), avg(afterDays, it.id)) }
-        return PmsSummary(usable.size, recorded.size, rows)
+        val recorded = days.values.filter { it.day >= start && it.day <= today && it.pms.isNotEmpty() }
+        // A period's windows count once the week before it and the week after it both fall inside the diary.
+        val elapsed = episodes.filter { it.start - WEEK >= start && it.end + WEEK <= today }
+        fun before(e: Episode) = (e.start - WEEK until e.start).mapNotNull { days[it]?.pms?.takeIf { m -> m.isNotEmpty() } }
+        fun after(e: Episode) = (e.end + 1..e.end + WEEK).mapNotNull { days[it]?.pms?.takeIf { m -> m.isNotEmpty() } }
+        val paired = elapsed.filter { before(it).isNotEmpty() && after(it).isNotEmpty() }
+        val beforeDays = paired.flatMap(::before)
+        val afterDays = paired.flatMap(::after)
+        fun avg(list: List<Map<String, Int>>, id: String): Pair<Float, Int> {
+            val answered = list.mapNotNull { it[id] }
+            return (if (answered.isEmpty()) 0f else answered.sum().toFloat() / answered.size) to answered.size
+        }
+        val rows = if (paired.isEmpty()) emptyList() else Catalog.pms.mapNotNull {
+            val (b, nb) = avg(beforeDays, it.id); val (a, na) = avg(afterDays, it.id)
+            if (nb == 0 || na == 0) null else PmsRow(it.id, it.label, b, a, nb, na)
+        }
+        return PmsSummary(paired.size, recorded.size, rows, elapsed.size, beforeDays.size, afterDays.size)
     }
 }
 
@@ -111,6 +130,13 @@ object Pregnancy {
 object Units {
     private const val LB = 453.59237
     fun kg(grams: Int): String = "%.1f kg".format(grams / 1000.0)
+    /** Reads a typed weight in kilograms, with a point or a comma, into grams. Null unless it is a number from 20 to 300. */
+    fun parseKg(text: String): Int? {
+        val t = text.trim().replace(',', '.')
+        if (t.count { it == '.' } > 1) return null
+        val n = t.toDoubleOrNull() ?: return null
+        return if (n in 20.0..300.0) Math.round(n * 1000).toInt() else null
+    }
     fun stones(grams: Int): Pair<Int, Int> {
         val lb = (grams / LB).roundToInt()
         return lb / 14 to lb % 14

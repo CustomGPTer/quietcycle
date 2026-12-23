@@ -17,7 +17,7 @@ object Advice {
     private const val YEAR = 365L
     private const val RECENT = 14L
 
-    /** Cards about bleeding that should always be seen, so they cannot be hidden. */
+    /** Cards about bleeding that should always be seen: urgent rather than routine, shown first and never hidden. */
     val ALWAYS_SHOWN = setOf("pregbleed", "postmeno")
 
     /** Every card that applies, whether or not it has been hidden. Pure, so it can be tested. */
@@ -27,14 +27,8 @@ object Advice {
         val eps = f.episodes
 
         if (s.mode == Mode.PREGNANT) {
-            // While pregnant the period cards do not apply. Any bleeding gets one clear card.
-            if (days.values.any { it.day >= maxOf(s.pregnantSince, today - RECENT) && it.day <= today && (it.period || it.spotting) }) out += Prompt(
-                "pregbleed", "Bleeding in pregnancy",
-                "You have logged bleeding in the last two weeks while pregnancy mode is on. Bleeding in pregnancy is not always serious, but the NHS says it is important to get advice from a healthcare professional. " +
-                    "Call your maternity unit if you have the number, or an early pregnancy unit if you are under 20 weeks. Call NHS 111 if you cannot reach either. " +
-                    "Call 999 if the bleeding is heavy or you have severe tummy pain, shoulder pain, or feel faint or dizzy.",
-                "NHS: Vaginal bleeding in pregnancy",
-            )
+            // While pregnant the period cards do not apply. Any bleeding of any kind gets one clear, urgent card.
+            if (days.values.any { it.day >= maxOf(s.pregnantSince, today - RECENT) && it.day <= today && bled(it) }) out += pregnancyBleeding()
             return out
         }
         // A period that ended at least two days ago is treated as finished.
@@ -50,14 +44,13 @@ object Advice {
 
         if (s.mode == Mode.PERI) {
             val last = eps.lastOrNull()
-            val prev = eps.getOrNull(eps.size - 2)
             if (last != null && today - last.end >= YEAR) out += Prompt(
                 "meno12", "12 months without a period",
                 "It has been 12 months or more since your last logged period. The NHS describes menopause as when you have not had a period for 12 months. " +
                     "If you have any bleeding from now on, even once or only a little, NHS advice is to see a GP.",
                 "NHS: Menopause symptoms",
             )
-            if (last != null && prev != null && last.start - prev.end >= YEAR && today - last.start <= LOOK_BACK) out += Prompt(
+            if (bleedingAfterAYear(days, today)) out += Prompt(
                 "postmeno", "Bleeding after 12 months without a period",
                 "You have logged bleeding after 12 months or more without a period. NHS advice is to see a GP about any bleeding after the menopause, " +
                     "even if it has only happened once or there is only a small amount of blood.",
@@ -102,13 +95,40 @@ object Advice {
         val recent = days.values.filter { it.day in (today - LOOK_BACK)..today }
         val between = recent.count { it.spotting && !it.period }
         val afterSex = !s.firstPeriods && recent.any { Catalog.AFTER_SEX in it.tags }
-        if (between >= 2 || afterSex) out += Prompt(
+        if (between >= 1 || afterSex) out += Prompt(
             "between", if (afterSex) "Bleeding after sex" else "Bleeding between periods",
-            (if (afterSex) "You have logged bleeding after sex in the last three months. " else "You have logged bleeding between periods on $between days in the last three months. ") +
+            (if (afterSex) "You have logged bleeding after sex in the last three months. "
+            else if (between == 1) "You have logged bleeding between periods. "
+            else "You have logged bleeding between periods on $between days in the last three months. ") +
                 "NHS advice is to see a GP if you bleed between periods or after sex, so that the cause can be checked.",
-            "NHS: Heavy periods",
+            "NHS: What causes bleeding between periods?",
         )
         return out
+    }
+
+    /** Any kind of bleeding logged on a day: a period, spotting or bleeding after sex. */
+    fun bled(d: DayLog): Boolean = d.period || d.spotting || Catalog.AFTER_SEX in d.tags
+
+    /** The words used wherever bleeding in pregnancy is logged, the same on Today and on the logging screen. */
+    const val PREGNANCY_URGENT = "Call 999 if the bleeding is heavy, or if you are bleeding and have severe tummy pain, shoulder pain, or feel sick, faint or dizzy."
+
+    fun pregnancyBleeding() = Prompt(
+        "pregbleed", "Bleeding in pregnancy",
+        "You have logged bleeding in the last two weeks while pregnancy mode is on. Bleeding in pregnancy is not always serious, but the NHS says it is important to get advice from a healthcare professional. " +
+            "Call your maternity unit if you have the number, or an early pregnancy unit if you are under 20 weeks. Call NHS 111 if you cannot reach either. " +
+            PREGNANCY_URGENT,
+        "NHS: Vaginal bleeding in pregnancy",
+    )
+
+    /**
+     * True when bleeding of any kind (a period, spotting or bleeding after sex) has been logged in the last three months
+     * after a gap of 12 months or more with no bleeding logged, and there was bleeding logged before that gap.
+     */
+    fun bleedingAfterAYear(days: Map<Long, DayLog>, today: Long): Boolean {
+        val runs = Cycle.episodes(days.values.filter { it.day <= today && bled(it) }.map { it.day })
+        if (runs.size < 2) return false
+        val last = runs.last(); val prev = runs[runs.size - 2]
+        return last.start - prev.end >= YEAR && today - last.start <= LOOK_BACK
     }
 
     /** The cards to show today: everything that applies and has not been hidden in the last 60 days. */

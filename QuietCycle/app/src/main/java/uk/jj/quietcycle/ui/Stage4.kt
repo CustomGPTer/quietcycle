@@ -38,6 +38,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -107,13 +109,17 @@ fun ReportScreen(store: Store, platform: Platform, nav: Nav) {
     val context = LocalContext.current
     val s by store.settings.collectAsState()
     val days by store.days.collectAsState()
-    val today = remember { platform.today() }
+    val today = rememberToday(platform)
     var range by remember { mutableIntStateOf(1) }
     var notes by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
-    val report = remember(days, s, range, notes, name) { Reports.build(days, s, today, ReportOptions(Reports.MONTHS[range], notes, name)) }
-    val pages = remember(report) { runCatching { Documents.pages(context, report, 1.6f) }.getOrDefault(emptyList()) }
+    val report = remember(days, s, range, notes, name, today) { Reports.build(days, s, today, ReportOptions(Reports.MONTHS[range], notes, name)) }
+    // The preview is drawn away from the screen's own thread, a moment after typing stops, and only its first pages are kept.
+    val preview by produceState<Pair<List<android.graphics.Bitmap>, Int>?>(null, report) {
+        delay(300)
+        value = withContext(Dispatchers.Default) { runCatching { Documents.preview(context, report, 1.2f, 6) }.getOrElse { emptyList<android.graphics.Bitmap>() to -1 } }
+    }
     val file = "cycle-record-${stamp(today)}.pdf"
 
     Column(Modifier.fillMaxSize()) {
@@ -130,11 +136,20 @@ fun ReportScreen(store: Store, platform: Platform, nav: Nav) {
             Gap(14.dp)
             Field(name, "Name to print at the top (optional)", "reportName") { name = it.take(60); status = null }
 
-            SectionLabel("Preview")
-            pages.forEachIndexed { i, b ->
-                Image(b.asImageBitmap(), "Page ${i + 1} of the report", Modifier.fillMaxWidth().aspectRatio(Documents.PAGE_W / Documents.PAGE_H.toFloat())
-                    .clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).testTag("reportPage$i"), contentScale = ContentScale.FillWidth)
-                Gap(12.dp)
+            val shown = preview
+            SectionLabel(if (shown != null && shown.second > 0) "Preview · ${shown.second} ${if (shown.second == 1) "page" else "pages"}" else "Preview")
+            when {
+                shown == null -> Text("Drawing the preview…", style = Type.small, color = p.inkSoft, modifier = Modifier.testTag("reportPreparing"))
+                shown.second < 0 -> Text("The preview could not be drawn. You can still save or share the PDF, or try again with a shorter time or without notes.",
+                    style = Type.small, color = p.danger, modifier = Modifier.testTag("reportPreviewFailed"))
+                else -> {
+                    shown.first.forEachIndexed { i, b ->
+                        Image(b.asImageBitmap(), "Page ${i + 1} of ${shown.second} of the report", Modifier.fillMaxWidth().aspectRatio(Documents.PAGE_W / Documents.PAGE_H.toFloat())
+                            .clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).testTag("reportPage$i"), contentScale = ContentScale.FillWidth)
+                        Gap(12.dp)
+                    }
+                    if (shown.second > shown.first.size) Text("The first ${shown.first.size} of ${shown.second} pages are shown here. The PDF has every page.", style = Type.small, color = p.inkSoft)
+                }
             }
             Gap(6.dp)
             PrimaryButton("Save as a PDF", Modifier.fillMaxWidth().testTag("reportSave"), icon = Icons.Outlined.SaveAlt) {
@@ -161,7 +176,7 @@ fun BackupScreen(store: Store, platform: Platform, nav: Nav) {
     val scope = rememberCoroutineScope()
     val days by store.days.collectAsState()
     val s by store.settings.collectAsState()
-    val today = remember { platform.today() }
+    val today = rememberToday(platform)
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -199,6 +214,10 @@ fun BackupScreen(store: Store, platform: Platform, nav: Nav) {
                     scope.launch {
                         val bytes = withContext(Dispatchers.Default) { Backup.seal(store.exportJson(), pw.toCharArray()) }
                         busy = false
+                        if (bytes.size > Backup.MAX_BYTES) {
+                            saved = "Your diary is too large for one backup file that this app can read back, so nothing was saved. Turning off long notes or clearing very old days will make it smaller." to true
+                            return@launch
+                        }
                         platform.saveFile("diary-backup-${stamp(today)}.qcbackup", "application/octet-stream", bytes) { ok ->
                             saved = if (ok) "Saved. Keep the password somewhere safe." to false else "Not saved." to true
                             if (ok) { pw = ""; pw2 = "" }
@@ -218,7 +237,7 @@ fun BackupScreen(store: Store, platform: Platform, nav: Nav) {
                     platform.openFile { bytes ->
                         restored = null; openPw = ""
                         when {
-                            bytes == null -> picked = null
+                            bytes == null -> { picked = null; platform.lastOpenError()?.let { restored = it to true } }
                             !Backup.looksLikeBackup(bytes) -> { picked = null; restored = "That is not a backup made by this app." to true }
                             else -> picked = bytes
                         }
@@ -361,12 +380,13 @@ fun ShareScreen(store: Store, platform: Platform, nav: Nav) {
     val context = LocalContext.current
     val s by store.settings.collectAsState()
     val days by store.days.collectAsState()
-    val today = remember { platform.today() }
+    val today = rememberToday(platform)
     val f = remember(days, s, today) { Cycle.forecast(days, s, today) }
     var day by remember { mutableStateOf(true) }
     var next by remember { mutableStateOf(true) }
+    var bleeding by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
-    val spec = remember(f, s, day, next, note) { ShareCards.build(f, s, CardOptions(day, next, note)) }
+    val spec = remember(f, s, day, next, note, bleeding) { ShareCards.build(f, s, CardOptions(day, next, note, bleeding)) }
     val picture = remember(spec) { runCatching { Documents.card(context, spec) }.getOrNull() }
 
     Column(Modifier.fillMaxSize()) {
@@ -381,6 +401,8 @@ fun ShareScreen(store: Store, platform: Platform, nav: Nav) {
             SoftCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 4.dp)) {
                 ListRow(null, if (f.paused) "Show the week" else "Show the cycle day", null, trailing = { Box(Modifier.testTag("shareDay")) { Toggle(day) { day = it } } })
                 ListRow(null, if (f.paused) "Show the dates" else "Show the next period estimate", null, trailing = { Box(Modifier.testTag("shareNext")) { Toggle(next) { next = it } } })
+                if (!f.paused && f.inPeriod) ListRow(null, if (s.hormonal) "Say I am on a bleed today" else "Say I am on my period today", null,
+                    trailing = { Box(Modifier.testTag("shareBleeding")) { Toggle(bleeding) { bleeding = it } } })
             }
             Gap(12.dp)
             Field(note, "A few words of your own (optional)", "shareNote") { note = it.take(ShareCards.NOTE_MAX) }

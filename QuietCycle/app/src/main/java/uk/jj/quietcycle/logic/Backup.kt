@@ -25,6 +25,8 @@ object Backup {
     private val MAGIC = "QCB1".toByteArray(Charsets.US_ASCII)
     const val ROUNDS = 210_000
     const val MIN_PASSWORD = 8
+    /** The largest backup file the app will read back. A backup larger than this is not saved, so every saved file can be restored. */
+    const val MAX_BYTES = 20 * 1024 * 1024
     private const val SALT = 16
     private const val NONCE = 12
     private const val HEADER = 4 + 4 + SALT + NONCE

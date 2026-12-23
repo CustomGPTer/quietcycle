@@ -112,7 +112,7 @@ object Cycle {
         return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m] + 1) / 2
     }
 
-    fun stats(episodes: List<Episode>, typicalCycle: Int, typicalPeriod: Int, today: Long): Stats {
+    fun stats(episodes: List<Episode>, typicalCycle: Int, typicalPeriod: Int, today: Long, unconfirmedStart: Long = 0): Stats {
         val recent = cycleLengths(episodes).filter { it in PLAUSIBLE }.takeLast(CYCLES_USED)
         val typical = typicalCycle.takeIf { it in 15..60 }
         val useTypical = recent.size < 3 && typical != null
@@ -134,7 +134,8 @@ object Cycle {
             else -> Confidence.MEDIUM
         }
         // A period that could still be going is left out of the usual-length sum.
-        val finished = episodes.filter { it.end < today - 1 }.map { it.length }.takeLast(CYCLES_USED)
+        // So is the single start day given during setup, whose length was never confirmed.
+        val finished = episodes.filter { it.end < today - 1 && !(it.start == unconfirmedStart && it.length == 1) }.map { it.length }.takeLast(CYCLES_USED)
         val periodLength = when {
             finished.isNotEmpty() -> median(finished)
             typicalPeriod in 1..10 -> typicalPeriod
@@ -146,15 +147,20 @@ object Cycle {
     fun forecast(days: Map<Long, DayLog>, settings: Settings, today: Long): Forecast {
         val periodDays = days.values.filter { it.period && it.day <= today }.map { it.day }
         val eps = episodes(periodDays)
-        val st = stats(eps, settings.typicalCycle, settings.typicalPeriod, today)
+        val st = stats(eps, settings.typicalCycle, settings.typicalPeriod, today, settings.unconfirmedStart)
+        if (settings.mode == Mode.PREGNANT) {
+            // Weeks are counted from the last period that began before pregnancy mode was switched on. Bleeding logged
+            // during the pregnancy never moves that date.
+            val lmp = pregnancyStart(eps, settings)
+            return Forecast(
+                today, eps, st, lmp?.start, lmp?.let { (today - it.start + 1).toInt() }, false, null,
+                null, 0, emptyList(), emptyList(), null, paused = true,
+            )
+        }
         val last = eps.lastOrNull()
-            ?: return Forecast(today, eps, st, null, null, false, null, null, 0, emptyList(), emptyList(), null, paused = settings.mode == Mode.PREGNANT)
+            ?: return Forecast(today, eps, st, null, null, false, null, null, 0, emptyList(), emptyList(), null)
 
         val inPeriod = days[today]?.period == true
-        if (settings.mode == Mode.PREGNANT) return Forecast(
-            today, eps, st, last.start, (today - last.start + 1).toInt(), inPeriod, if (inPeriod) (today - last.start + 1).toInt() else null,
-            null, 0, emptyList(), emptyList(), null, paused = true,
-        )
         val likely = last.start + st.centre
         val next = PredictedPeriod(likely, likely - st.halfWidth, likely + st.halfWidth, st.periodLength)
         val late = today > next.late
@@ -182,6 +188,10 @@ object Cycle {
             next = next, lateBy = lateBy, upcoming = upcoming, fertile = fertile, expectedPeriodEnd = expectedEnd,
         )
     }
+
+    /** The period a pregnancy is counted from: the last one that started on or before the day pregnancy mode began. */
+    fun pregnancyStart(episodes: List<Episode>, settings: Settings): Episode? =
+        if (settings.pregnantSince > 0) episodes.lastOrNull { it.start <= settings.pregnantSince } else episodes.lastOrNull()
 
     fun marks(f: Forecast, days: Map<Long, DayLog>, day: Long): DayMarks {
         val period = days[day]?.period == true

@@ -279,7 +279,9 @@ class LogicTest {
 
     @Test fun bleedingBetweenPeriodsOrAfterSexShowsTheCard() {
         val base = diary(startsFor(today - 10, listOf(28, 28)))
-        assertFalse("between" in ids(base + (today - 20 to DayLog(today - 20, spotting = true))))
+        // The first spotting day is enough (NHS advice has no two-day threshold).
+        assertFalse("between" in ids(base))
+        assertTrue("between" in ids(base + (today - 20 to DayLog(today - 20, spotting = true))))
         assertTrue("between" in ids(base + (today - 20 to DayLog(today - 20, spotting = true)) + (today - 50 to DayLog(today - 50, spotting = true))))
         assertTrue("between" in ids(base + (today - 2 to DayLog(today - 2, tags = setOf(Catalog.AFTER_SEX)))))
         assertFalse("between" in ids(base + (today - 100 to DayLog(today - 100, tags = setOf(Catalog.AFTER_SEX)))))

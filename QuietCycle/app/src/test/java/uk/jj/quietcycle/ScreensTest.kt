@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -101,6 +103,7 @@ class ScreensTest {
 
     private fun show(s: Store, nav: Nav = Nav(), gate: LockGate = LockGate(), splash: Boolean = false): FakePlatform {
         val p = FakePlatform(today)
+        uk.jj.quietcycle.ui.PinGuard.untilElapsed = 0L
         compose.mainClock.autoAdvance = false
         compose.setContent { QuietRoot(s, p, gate, nav, showSplash = splash) }
         compose.mainClock.advanceTimeBy(1200)
@@ -185,7 +188,9 @@ class ScreensTest {
         tap("understand"); shot("14_after_onboarding")
         s.flush()
         assertTrue(s.settings.value.onboarded); assertTrue(s.settings.value.sexLogging)
-        assertEquals((today - 6..today - 2).toSet(), s.days.value.values.filter { it.period }.map { it.day }.toSet())
+        // Only the start day given is recorded; the rest of that period is not guessed.
+        assertEquals(setOf(today - 6), s.days.value.values.filter { it.period }.map { it.day }.toSet())
+        assertEquals(today - 6, s.settings.value.unconfirmedStart)
     }
 
     @Test fun onboardingCanBeSkippedEntirely() {
@@ -395,7 +400,7 @@ class ScreensTest {
         s.flush()
         val log = s.days.value[today]!!
         assertEquals(3, log.water); assertEquals(450, log.sleep); assertEquals(61500, log.weight)
-        assertEquals(2, log.pms["pms.low"]); assertEquals(3, log.pms["pms.tired"]); assertEquals(0, log.pms["pms.headache"]); assertEquals(11, log.pms.size)
+        assertEquals(2, log.pms["pms.low"]); assertEquals(3, log.pms["pms.tired"]); assertNull(log.pms["pms.headache"]); assertEquals(2, log.pms.size)   // items not rated stay blank
         tap("pmsNone"); s.flush(); assertTrue(s.days.value[today]!!.pms.values.all { it == 0 })
     }
 
@@ -582,6 +587,8 @@ class ScreensTest {
         compose.runOnIdle { nav.tab = 2 }; settle()
         tap("reportEntry")
         assertEquals(Route.Report, nav.top)
+        // The preview is drawn in the background a moment after the screen opens.
+        repeat(60) { if (compose.onAllNodesWithTag("reportPage0").fetchSemanticsNodes().isEmpty()) { compose.mainClock.advanceTimeBy(200); Thread.sleep(50); compose.waitForIdle() } }
         shot("120_report")
         compose.onNodeWithTag("reportPage0").assertExists()
         compose.onNodeWithText("12 months").performClick(); settle(300)
@@ -634,7 +641,7 @@ class ScreensTest {
         compose.onNodeWithTag("restorePw").performTextClearance()
         compose.onNodeWithTag("restorePw").performTextInput("shorter password")
         compose.onNodeWithTag("restoreGo").performClick()
-        compose.waitUntil(20_000) { s.days.value.isNotEmpty() }
+        compose.waitUntil(20_000) { s.days.value.isNotEmpty() && p.synced > 0 }
         compose.mainClock.autoAdvance = false
         assertEquals(before, s.days.value)
         assertEquals(1, p.synced)
@@ -699,5 +706,66 @@ class ScreensTest {
         compose.onNodeWithText("Back up and export").performClick(); settle(); assertEquals(Route.Backup, nav.top)
         compose.runOnIdle { nav.back() }; settle()
         compose.onNodeWithText("Report for a GP").performClick(); settle(); assertEquals(Route.Report, nav.top)
+    }
+
+    // ---- 1.0.3 fixes ----
+
+    @Test fun turningTheLockOffNeedsThePin() {
+        val s = store()
+        val salt = Pin.newSalt()
+        s.updateSettings { it.copy(lockEnabled = true, pinSalt = salt, pinHash = Pin.hash("1234", salt), pinLength = 4) }
+        val nav = Nav(); show(s, nav)
+        compose.runOnIdle { nav.go(Route.LockOff) }; settle()
+        tap("lockCancel"); s.flush()
+        assertTrue(s.settings.value.lockEnabled)
+        compose.runOnIdle { nav.go(Route.LockOff) }; settle()
+        listOf("1", "2", "3", "4").forEach { compose.onNodeWithText(it).performClick() }
+        settle(400); s.flush()
+        assertFalse(s.settings.value.lockEnabled)
+    }
+
+    @Test fun wrongPinsArePausedAndTheCountSurvives() {
+        val s = store()
+        val salt = Pin.newSalt()
+        s.updateSettings { it.copy(lockEnabled = true, pinSalt = salt, pinHash = Pin.hash("1234", salt), pinLength = 4) }
+        show(s, gate = LockGate().apply { locked = true })
+        repeat(5) { listOf("9", "9", "9", "9").forEach { compose.onNodeWithText(it).performClick() }; settle(200) }
+        s.flush()
+        assertEquals(5, s.settings.value.pinFails); assertTrue(s.settings.value.pinWaitUntil > 0)
+        compose.onNodeWithText("Too many tries", substring = true).assertExists()
+    }
+
+    @Test fun anUnreadableDiaryShowsRecoveryNotSetup() {
+        val f = File(Files.createTempDirectory("q").toFile(), "quietcycle.dat")
+        f.writeBytes(byteArrayOf('E'.code.toByte(), 9, 9, 9))
+        val s = Store(f, PlainSealer())
+        show(s)
+        settle()
+        compose.onNodeWithTag("recoverRetry").assertExists()
+        shot("130_recovery")
+    }
+
+    @Test fun bleedingInPregnancyIsWarnedAboutWhereItIsLogged() {
+        val s = store()
+        s.updateSettings { it.copy(mode = uk.jj.quietcycle.data.Mode.PREGNANT, pregnantSince = today - 20) }
+        val nav = Nav(); show(s, nav)
+        compose.runOnIdle { nav.go(Route.Log(today)) }; settle()
+        compose.onNodeWithTag("periodSwitch").performClick(); settle(400)
+        s.flush()
+        assertTrue(s.day(today).spotting); assertFalse(s.day(today).period)
+        compose.onNodeWithTag("prompt_pregbleed").assertExists()
+        shot("131_pregnancy_bleeding_log")
+    }
+
+    @Config(qualifiers = "w320dp-h480dp-xhdpi")
+    @Test fun thePinPadFitsASmallWindow() {
+        val s = store()
+        val salt = Pin.newSalt()
+        s.updateSettings { it.copy(lockEnabled = true, pinSalt = salt, pinHash = Pin.hash("1234", salt), pinLength = 4) }
+        val gate = LockGate().apply { locked = true }
+        show(s, gate = gate)
+        shot("132_lock_small")
+        listOf("1", "2", "3", "4").forEach { compose.onNodeWithText(it).performClick() }
+        settle(500); assertFalse(gate.locked)
     }
 }

@@ -41,6 +41,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -126,10 +129,10 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector
 }
 
 @Composable
-fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        modifier.height(54.dp).clip(CircleShape).border(1.5.dp, p.line, CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
+        modifier.height(54.dp).clip(CircleShape).border(1.5.dp, p.line, CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, tint = p.ink, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)) }
@@ -171,7 +174,7 @@ fun SelectChip(text: String, selected: Boolean, modifier: Modifier = Modifier, t
     Row(
         modifier.height(44.dp).clip(CircleShape).background(bg)
             .border(1.dp, if (selected) c else p.line, CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onClick).padding(horizontal = 16.dp),
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selected) { Icon(Icons.Outlined.Check, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
@@ -240,11 +243,11 @@ fun LevelSlider(value: Float, color: Color, onChange: (Float) -> Unit, steps: In
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().clip(CircleShape).background(p.inset).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(p.inset).padding(4.dp).selectableGroup()) {
         options.forEachIndexed { i, o ->
             val bg by animateColorAsState(if (i == selected) p.surface else Color.Transparent, label = "seg")
             Box(
-                Modifier.weight(1f).height(42.dp).clip(CircleShape).background(bg).clickable { onSelect(i) },
+                Modifier.weight(1f).height(42.dp).clip(CircleShape).background(bg).selectable(selected = i == selected, role = Role.RadioButton) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) { Text(o, style = Type.smallMedium, color = if (i == selected) p.ink else p.inkSoft) }
         }

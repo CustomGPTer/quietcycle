@@ -124,6 +124,14 @@ data class Settings(
     /** What a reminder says: DISCREET gives nothing away, CLEAR says what it is about, OWN uses the person's own words. */
     val remindWording: Wording = Wording.DISCREET,
     val remindOwnText: String = "",
+    /** Wrong PIN entries in a row, and the wall-clock time until which entry is paused. Kept here so restarting does not reset them. */
+    val pinFails: Int = 0,
+    val pinWaitUntil: Long = 0,
+    /**
+     * The start date given during setup when its length was not confirmed. Only that first day is recorded, and the period
+     * it began is left out of the usual period length until more of its days are logged. 0 when not set.
+     */
+    val unconfirmedStart: Long = 0,
 ) {
     /** Sex logging and fertility estimates are never shown in first-periods mode. */
     val sexVisible: Boolean get() = sexLogging && !firstPeriods
@@ -141,6 +149,7 @@ data class Settings(
         put("wellbeing", wellbeing); put("stones", stones); put("pmsDiary", pmsDiary); put("pmsStart", pmsStart); put("pregnantSince", pregnantSince)
         put("remindPeriod", remindPeriod); put("remindPeriodDays", remindPeriodDays); put("remindPeriodTime", remindPeriodTime)
         put("remindLog", remindLog); put("remindLogTime", remindLogTime); put("remindWording", remindWording.name); put("remindOwnText", remindOwnText)
+        put("pinFails", pinFails); put("pinWaitUntil", pinWaitUntil); put("unconfirmedStart", unconfirmedStart)
     }
 
     companion object {
@@ -181,6 +190,9 @@ data class Settings(
                 remindLogTime = o.optInt("remindLogTime", d.remindLogTime).coerceIn(0, 1439),
                 remindWording = runCatching { Wording.valueOf(o.optString("remindWording", "DISCREET")) }.getOrDefault(Wording.DISCREET),
                 remindOwnText = o.optString("remindOwnText", ""),
+                pinFails = o.optInt("pinFails", 0).coerceAtLeast(0),
+                pinWaitUntil = o.optLong("pinWaitUntil", 0),
+                unconfirmedStart = o.optLong("unconfirmedStart", 0),
             )
         }
     }

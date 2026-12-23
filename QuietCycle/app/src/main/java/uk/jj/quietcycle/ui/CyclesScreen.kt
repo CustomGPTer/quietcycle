@@ -47,7 +47,7 @@ fun CyclesScreen(store: Store, platform: Platform, nav: Nav) {
     val reduce = LocalReduceMotion.current
     val s by store.settings.collectAsState()
     val days by store.days.collectAsState()
-    val today = remember { platform.today() }
+    val today = rememberToday(platform)
     val f = remember(days, s, today) { Cycle.forecast(days, s, today) }
     val st = f.stats
     val grow = remember { Animatable(if (reduce) 1f else 0f) }

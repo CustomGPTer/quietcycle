@@ -44,20 +44,38 @@ object Reminding {
         NotificationManagerCompat.from(context).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    /** Works out both reminders afresh from the diary and sets or clears their alarms. Safe to call at any time. */
+    /** How long a reminder that is due but has not arrived yet is left alone. Android may deliver inexact alarms late. */
+    private const val GRACE_MS = 2 * 60 * 60 * 1000L
+
+    private fun prefs(context: Context) = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+
+    /**
+     * Works out both reminders afresh from the diary and sets or clears their alarms. Safe to call at any time.
+     * Each alarm is only replaced when its time changes, and one that is due but not yet delivered is left to arrive.
+     */
     fun sync(context: Context) {
         val app = context.applicationContext as QuietCycleApp
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         val s = app.store.settings.value
         val now = LocalDateTime.now()
+        val nowMs = System.currentTimeMillis()
         val f = Cycle.forecast(app.store.days.value, s, LocalDate.now().toEpochDay())
         val times = mapOf(ReminderKind.PERIOD to Reminders.nextPeriod(f, s, now), ReminderKind.LOG to Reminders.nextLog(s, now))
+        val saved = prefs(context)
         for ((kind, at) in times) {
+            val key = kind.name
+            val set = saved.getLong(key, 0L)
+            val enabled = if (kind == ReminderKind.PERIOD) s.remindPeriod else s.remindLog
+            // Due but not delivered yet: leave it, and it is decided afresh (Reminders.due) when it arrives.
+            if (enabled && set in (nowMs - GRACE_MS)..nowMs) continue
+            val atMs = at?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+            if (atMs != null && atMs == set) continue
             val pi = pending(context, kind)
             alarms.cancel(pi)
-            if (at != null) runCatching {
-                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi)
-            }
+            if (atMs != null) {
+                runCatching { alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi) }
+                saved.edit().putLong(key, atMs).apply()
+            } else saved.edit().remove(key).apply()
         }
     }
 
@@ -95,11 +113,16 @@ object Reminding {
         runCatching { NotificationManagerCompat.from(context).notify(kind.ordinal + 1, n) }
     }
 
+    /** Forgets which alarms were set, so the next sync sets them all again. */
+    fun forget(context: Context) { prefs(context).edit().clear().apply() }
+
     fun handle(context: Context, intent: Intent) {
         val app = context.applicationContext as QuietCycleApp
         if (intent.action == ACTION) {
             val kind = runCatching { ReminderKind.valueOf(intent.getStringExtra(KIND).orEmpty()) }.getOrNull()
             if (kind != null) {
+                // This one has arrived, so the next can be set.
+                prefs(context).edit().remove(kind.name).apply()
                 val s = app.store.settings.value
                 val days = app.store.days.value
                 val f = Cycle.forecast(days, s, LocalDate.now().toEpochDay())
@@ -114,8 +137,12 @@ object Reminding {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            "uk.jj.quietcycle.REMIND", Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
+            "uk.jj.quietcycle.REMIND" -> runCatching { Reminding.handle(context, intent) }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
+                // After a restart, an update or a clock change the old alarm times no longer hold, so every one is set again.
+                Reminding.forget(context)
                 runCatching { Reminding.handle(context, intent) }
+            }
         }
     }
 }

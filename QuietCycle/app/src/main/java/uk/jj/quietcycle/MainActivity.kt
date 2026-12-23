@@ -22,6 +22,15 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
+import androidx.core.app.NotificationManagerCompat
+import java.util.concurrent.Executors
+import uk.jj.quietcycle.logic.Backup
+import uk.jj.quietcycle.ui.DayTick
 import uk.jj.quietcycle.ui.LockGate
 import uk.jj.quietcycle.ui.Platform
 import uk.jj.quietcycle.ui.QuietRoot
@@ -54,15 +63,20 @@ class MainActivity : FragmentActivity() {
         override val versionName: String = BuildConfig.VERSION_NAME
 
         override fun saveFile(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit) {
-            pendingSave = bytes to done
+            Pending.save = bytes; Pending.saveDone = done
             runCatching {
                 saver.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name))
-            }.onFailure { pendingSave = null; done(false) }
+            }.onFailure { Pending.save = null; Pending.saveDone = null; done(false) }
         }
         override fun openFile(done: (ByteArray?) -> Unit) {
-            pendingOpen = done
+            Pending.openDone = done; Pending.openError = null
             runCatching { opener.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")) }
-                .onFailure { pendingOpen = null; done(null) }
+                .onFailure { Pending.openDone = null; done(null) }
+        }
+        override fun lastOpenError(): String? = Pending.openError
+        override fun clearLeftovers() {
+            runCatching { File(cacheDir, "share").deleteRecursively() }
+            runCatching { NotificationManagerCompat.from(this@MainActivity).cancelAll() }
         }
         override fun shareFile(name: String, mime: String, bytes: ByteArray, text: String?) {
             runCatching {
@@ -86,33 +100,54 @@ class MainActivity : FragmentActivity() {
         override fun syncReminders() { runCatching { Reminding.sync(this@MainActivity) } }
     }
 
-    private var pendingSave: Pair<ByteArray, (Boolean) -> Unit>? = null
-    private var pendingOpen: ((ByteArray?) -> Unit)? = null
+    /**
+     * A file being saved or opened, kept outside the activity so it survives Android recreating the screen while the
+     * file picker is open. Only ever held in memory.
+     */
+    private object Pending {
+        @Volatile var save: ByteArray? = null
+        @Volatile var saveDone: ((Boolean) -> Unit)? = null
+        @Volatile var openDone: ((ByteArray?) -> Unit)? = null
+        @Volatile var openError: String? = null
+    }
     private var pendingAsk: ((Boolean) -> Unit)? = null
+    private val files = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
 
     private val saver = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val job = pendingSave; pendingSave = null
+        val bytes = Pending.save; val done = Pending.saveDone
+        Pending.save = null; Pending.saveDone = null
         val uri = r.data?.data
-        val ok = job != null && uri != null && r.resultCode == RESULT_OK && runCatching {
-            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(job.first) }
-        }.isSuccess
-        job?.second?.invoke(ok)
+        if (bytes == null || uri == null || r.resultCode != RESULT_OK) { done?.invoke(false); return@registerForActivityResult }
+        val resolver = applicationContext.contentResolver
+        files.execute {
+            // Written away from the screen's thread, then checked: a file that ends up the wrong size is reported as not saved.
+            val ok = runCatching {
+                resolver.openOutputStream(uri, "wt")!!.use { it.write(bytes); it.flush() }
+                runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull().let { size -> size == null || size < 0 || size == bytes.size.toLong() }
+            }.getOrDefault(false)
+            main.post { done?.invoke(ok) }
+        }
     }
     private val opener = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val done = pendingOpen; pendingOpen = null
+        val done = Pending.openDone; Pending.openDone = null
         val uri = r.data?.data
-        val bytes = if (uri != null && r.resultCode == RESULT_OK) runCatching {
-            // A backup is small. Anything over 20 MB is not one, and is not read.
-            contentResolver.openInputStream(uri)!!.use { it.readNBytesCompat(20 * 1024 * 1024) }
-        }.getOrNull() else null
-        done?.invoke(bytes)
+        if (uri == null || r.resultCode != RESULT_OK) { Pending.openError = null; done?.invoke(null); return@registerForActivityResult }
+        val resolver = applicationContext.contentResolver
+        files.execute {
+            var error: String? = null
+            val bytes = runCatching {
+                resolver.openInputStream(uri)!!.use { it.readUpTo(Backup.MAX_BYTES) }.also { if (it == null) error = "That file is too large to be a backup from this app." }
+            }.getOrElse { error = "That file could not be read."; null }
+            main.post { Pending.openError = error; done?.invoke(bytes) }
+        }
     }
     private val asker = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val done = pendingAsk; pendingAsk = null
         done?.invoke(granted && Reminding.allowed(this))
     }
 
-    private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray? {
+    private fun java.io.InputStream.readUpTo(limit: Int): ByteArray? {
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(64 * 1024)
         while (true) {
@@ -138,15 +173,29 @@ class MainActivity : FragmentActivity() {
         setContent { QuietRoot(store, platform, gate, showSplash = savedInstanceState == null) }
     }
 
+    /** Midnight, a clock change or a time-zone change: screens showing "today" move on. */
+    private val dateChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = DayTick.bump()
+    }
+
     override fun onStop() {
         super.onStop()
         stoppedAt = SystemClock.elapsedRealtime()
-        // The diary may have changed while the app was open, so the reminders are worked out again.
-        runCatching { (application as QuietCycleApp).store.flush(); Reminding.sync(this) }
+        runCatching { unregisterReceiver(dateChanged) }
+        // The diary may have changed while the app was open, so the reminders are worked out again. Changes are already
+        // queued to be saved, so nothing here waits for the disk.
+        runCatching { Reminding.sync(this) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        DayTick.bump()
     }
 
     override fun onStart() {
         super.onStart()
+        val filter = IntentFilter().apply { addAction(Intent.ACTION_DATE_CHANGED); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) }
+        runCatching { ContextCompat.registerReceiver(this, dateChanged, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
         val store = (application as QuietCycleApp).store
         if (store.settings.value.lockEnabled && stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > 30_000) gate.locked = true
     }

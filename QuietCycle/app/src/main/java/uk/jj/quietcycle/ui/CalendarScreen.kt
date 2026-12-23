@@ -37,6 +37,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Text
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -108,9 +117,10 @@ fun DayCell(
     onClick: (() -> Unit)?,
 ) {
     val p = LocalPalette.current
+    val reduce = LocalReduceMotion.current
     val filled = editing ?: marks.period
-    val fill by animateColorAsState(if (filled) p.period else Color.Transparent, tween(180), label = "fill")
-    val pop by animateFloatAsState(if (filled) 1f else 0.86f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "pop")
+    val fill by animateColorAsState(if (filled) p.period else Color.Transparent, if (reduce) snap() else tween(180), label = "fill")
+    val pop by animateFloatAsState(if (filled) 1f else 0.86f, if (reduce) snap() else spring(dampingRatio = 0.55f, stiffness = 500f), label = "pop")
     val what = buildString {
         append(Dates.full(date.toEpochDay()))
         if (filled) append(", period day")
@@ -138,21 +148,22 @@ fun DayCell(
         if (isToday) Box(Modifier.size(44.dp).border(2.dp, p.ink, CircleShape))
         Text(
             "${date.dayOfMonth}", style = if (isToday || filled) Type.bodyMedium else Type.body,
-            color = when { filled -> Color.White; future && editing != null -> p.inkFaint.copy(alpha = 0.5f); future -> p.inkSoft; else -> p.ink },
+            color = when { filled -> p.onPeriod; future && editing != null -> p.inkFaint.copy(alpha = 0.5f); future -> p.inkSoft; else -> p.ink },
         )
         // Fertile days are marked quietly under the number: a bar for the ovulation range, a dot for the days around it.
         if (editing == null && marks.ovulation) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).width(14.dp).height(3.dp).clip(CircleShape).background(p.fertile))
         else if (editing == null && marks.fertile) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp).size(5.dp).clip(CircleShape).background(p.fertile.copy(alpha = 0.55f)))
-        if (editing == null && hasLog) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(5.dp).clip(CircleShape).background(if (filled) Color.White else p.ink))
+        if (editing == null && hasLog) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(5.dp).clip(CircleShape).background(if (filled) p.onPeriod else p.ink))
     }
 }
 
 @Composable
 fun CalendarScreen(store: Store, platform: Platform, nav: Nav) {
     val p = LocalPalette.current
+    val reduce = LocalReduceMotion.current
     val s by store.settings.collectAsState()
     val days by store.days.collectAsState()
-    val today = remember { platform.today() }
+    val today = rememberToday(platform)
     val f = remember(days, s, today) { Cycle.forecast(days, s, today) }
     val thisMonth = remember { YearMonth.from(LocalDate.ofEpochDay(today)) }
     val months = remember(days.keys.minOrNull()) {
@@ -209,22 +220,26 @@ fun CalendarScreen(store: Store, platform: Platform, nav: Nav) {
                 }
             }
         }
-        AnimatedVisibility(editing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        AnimatedVisibility(editing, enter = if (reduce) EnterTransition.None else fadeIn() + expandVertically(), exit = if (reduce) ExitTransition.None else fadeOut() + shrinkVertically()) {
             Row(Modifier.fillMaxWidth().background(p.bg).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Cancel", Modifier.weight(1f).testTag("cancelEdit")) { pending = null }
-                PrimaryButton("Save", Modifier.weight(1f).testTag("saveEdit"), color = p.period) {
-                    val now = pending.orEmpty()
-                    store.setPeriodDays(on = now - original, off = original - now)
+                // While the bar is closing, a second tap finds no draft and does nothing.
+                SecondaryButton("Cancel", Modifier.weight(1f).testTag("cancelEdit"), enabled = editing) { pending = null }
+                PrimaryButton("Save", Modifier.weight(1f).testTag("saveEdit"), color = p.period, enabled = editing) {
+                    val now = pending ?: return@PrimaryButton
                     pending = null
+                    store.setPeriodDays(on = now - original, off = original - now)
                 }
             }
         }
-        AnimatedVisibility(!editing && selected != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        AnimatedVisibility(!editing && selected != null, enter = if (reduce) EnterTransition.None else fadeIn() + expandVertically(), exit = if (reduce) ExitTransition.None else fadeOut() + shrinkVertically()) {
             val d = selected ?: today
             val marks = Cycle.marks(f, days, d)
             val cycleDay = Cycle.cycleDayOf(f.episodes, d)
             SoftCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).testTag("dayPanel")) {
-                Text(Dates.full(d), style = Type.heading, color = p.ink)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(Dates.full(d), style = Type.heading, color = p.ink, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { selected = null }, modifier = Modifier.testTag("dayPanelClose")) { Icon(Icons.Outlined.Close, "Close", tint = p.inkSoft) }
+                }
                 val lines = buildList {
                     if (cycleDay != null && d <= today) add("Cycle day $cycleDay")
                     if (marks.predicted) add("A period is likely around here")
@@ -232,7 +247,11 @@ fun CalendarScreen(store: Store, platform: Platform, nav: Nav) {
                 }
                 if (lines.isNotEmpty()) { Gap(2.dp); Text(lines.joinToString(" · "), style = Type.small, color = p.inkSoft) }
                 val summary = days[d]?.let { Catalog.summary(it, s) }.orEmpty()
-                if (summary.isNotEmpty()) { Gap(10.dp); ChipFlow { summary.forEach { Pill(it, p.ink) } } }
+                // A busy day scrolls inside the panel, so the month above and the button below always keep their room.
+                if (summary.isNotEmpty()) {
+                    Gap(10.dp)
+                    Box(Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState())) { ChipFlow { summary.forEach { Pill(it, p.ink) } } }
+                }
                 if (d <= today) {
                     Gap(12.dp)
                     PrimaryButton(if (summary.isEmpty()) "Log this day" else "Edit this day", Modifier.fillMaxWidth().testTag("logDay")) { nav.go(Route.Log(d)) }

@@ -120,6 +120,8 @@ object Catalog {
         log.tags.sorted().forEach { t ->
             if (t.startsWith("sex.") && !s.sexVisible) return@forEach
             if (t == AFTER_SEX && s.firstPeriods) return@forEach
+            // Tests are hidden in first-periods mode. Anything logged earlier is kept and shows again when the mode is off.
+            if (t.startsWith("test.") && s.firstPeriods) return@forEach
             add(label(t))
         }
         if (s.wellbeing) {

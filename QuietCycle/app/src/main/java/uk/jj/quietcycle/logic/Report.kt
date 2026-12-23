@@ -32,8 +32,11 @@ data class Report(
     val tables: List<ReportTable>,
     val notes: List<Pair<String, String>>,
     val footer: String,
+    /** Days with anything logged in the time the report covers. */
+    val loggedDays: Int = tables.size + notes.size + counts.size,
 ) {
-    val isEmpty: Boolean get() = tables.isEmpty() && notes.isEmpty()
+    /** True only when nothing at all was logged in the time covered, not merely nothing that fills a table. */
+    val isEmpty: Boolean get() = loggedDays == 0
 }
 
 object Reports {
@@ -49,15 +52,17 @@ object Reports {
     fun build(days: Map<Long, DayLog>, s: Settings, today: Long, o: ReportOptions): Report {
         val from = LocalDate.ofEpochDay(today).minusMonths(o.months.toLong()).toEpochDay()
         val all = Cycle.episodes(days.values.filter { it.period }.map { it.day })
-        val eps = all.filter { it.start in from..today }
+        // Periods that began in the time covered, plus one that began just before it and carried on into it.
+        val eps = all.filter { it.start <= today && it.end >= from }
+        val startedIn = eps.filter { it.start >= from }
         val inRange = days.values.filter { it.day in from..today }.sortedBy { it.day }
         // A period still under way has no final length yet.
-        val finished = eps.filter { it.end < today - Cycle.MERGE_GAP }
+        val finished = startedIn.filter { it.end < today - Cycle.MERGE_GAP }
         val gaps = all.zipWithNext().filter { it.second.start in from..today }.map { (a, b) -> (b.start - a.start).toInt() }
         val usable = gaps.filter { it in Cycle.PLAUSIBLE }
 
         val facts = buildList {
-            add("Periods recorded" to eps.size.toString())
+            add("Periods recorded" to startedIn.size.toString() + if (eps.size > startedIn.size) " (and one that began before this report starts)" else "")
             add("Cycle length (first day to first day)" to if (usable.isEmpty()) "Not enough logged yet" else range(usable) + if (usable.size > 1) " over ${usable.size} cycles" else "")
             add("Period length" to range(finished.map { it.length }))
             all.lastOrNull()?.let { add("Most recent period started" to Dates.shortYear(it.start) + if (it.start < from) " (before this report starts)" else "") }
@@ -69,7 +74,8 @@ object Reports {
             }
         }
 
-        val heavyDays = inRange.filter { d -> d.tags.any { it.startsWith("heavy.") } }
+        // Signs of a heavy period only count on period days.
+        val heavyDays = inRange.filter { d -> d.period && d.tags.any { it.startsWith("heavy.") } }
         val counts = buildList {
             val long = finished.count { it.length > 7 }
             if (long > 0) add("Periods lasting more than 7 days: $long of ${finished.size}")
@@ -92,21 +98,23 @@ object Reports {
         if (eps.isNotEmpty()) {
             val rows = eps.map { e ->
                 val next = all.firstOrNull { it.start > e.start }
-                val logs = (e.start..e.end).mapNotNull { days[it] }
+                val logs = (maxOf(e.start, from)..e.end).mapNotNull { days[it] }
                 listOf(
-                    Dates.shortYear(e.start),
+                    Dates.shortYear(e.start) + if (e.start < from) " *" else "",
                     if (e.end >= today - Cycle.MERGE_GAP) "Under way" else e.length.toString(),
                     next?.let { (it.start - e.start).toString() } ?: "",
                     Catalog.flow.getOrNull((logs.maxOfOrNull { it.flow } ?: 0) - 1) ?: "",
                     Catalog.pain.getOrNull((logs.maxOfOrNull { it.pain } ?: 0) - 1) ?: "",
-                    logs.count { d -> d.tags.any { it.startsWith("heavy.") } }.takeIf { it > 0 }?.toString() ?: "",
+                    logs.count { d -> d.period && d.tags.any { it.startsWith("heavy.") } }.takeIf { it > 0 }?.toString() ?: "",
                 )
             }
             tables += ReportTable("Periods", listOf("Started", "Days", "Days to next", "Heaviest flow", "Worst pain", "Heavy-sign days"), rows,
-                listOf(0.22f, 0.12f, 0.16f, 0.18f, 0.16f, 0.16f), "\"Days to next\" is counted from the first day of one period to the first day of the next.")
+                listOf(0.22f, 0.12f, 0.16f, 0.18f, 0.16f, 0.16f), "\"Days to next\" is counted from the first day of one period to the first day of the next." +
+                    if (eps.any { it.start < from }) " * Began before this report starts; flow, pain and heavy signs are shown only for the days inside it." else "")
         }
 
-        val patterns = Insights.patterns(days, all).associateBy { it.id }
+        // Patterns are read only from cycles that fall inside the time covered.
+        val patterns = Insights.patterns(days, all.filter { it.start >= from && it.start <= today }).associateBy { it.id }
         val tagDays = HashMap<String, Int>()
         for (d in inRange) for (t in d.tags) if (t.startsWith("sym.") || t.startsWith("mood.") || t.startsWith("peri.") || t == "dis.unusual") tagDays[t] = (tagDays[t] ?: 0) + 1
         if (tagDays.isNotEmpty()) {
@@ -118,11 +126,13 @@ object Reports {
         }
 
         if (s.pmsDiary && s.pmsStart > 0) {
-            val sum = Pms.summary(days, all, s.pmsStart, today)
+            val pmsFrom = maxOf(s.pmsStart, from)
+            val sum = Pms.summary(days, all, pmsFrom, today)
             if (sum.rows.isNotEmpty()) {
                 val rows = sum.rows.filter { it.before > 0f || it.after > 0f }.map { listOf(it.label, "%.1f".format(java.util.Locale.UK, it.before), "%.1f".format(java.util.Locale.UK, it.after)) }
                 if (rows.isNotEmpty()) tables += ReportTable("PMS diary", listOf("Rated daily", "Week before a period", "Week after it ended"), rows, listOf(0.46f, 0.27f, 0.27f),
-                    "Average rating: 0 none, 1 mild, 2 moderate, 3 severe. From ${Dates.shortYear(s.pmsStart)}, across ${sum.comparisons} ${if (sum.comparisons == 1) "period" else "periods"} and ${sum.daysRecorded} rated days.")
+                    "Average rating: 0 none, 1 mild, 2 moderate, 3 severe. From ${Dates.shortYear(pmsFrom)}, across ${sum.comparisons} ${if (sum.comparisons == 1) "period" else "periods"} rated on both sides, " +
+                        "from ${sum.beforeDays} rated days before and ${sum.afterDays} after.")
             }
         }
 
@@ -139,6 +149,7 @@ object Reports {
             made = "Made on ${Dates.shortYear(today)}",
             covers = "Covers ${Dates.shortYear(from)} to ${Dates.shortYear(today)} (${o.months} months)",
             facts = facts, counts = counts, tables = tables, notes = notes, footer = FOOTER,
+            loggedDays = inRange.count { !it.isEmpty },
         )
     }
 }

@@ -63,7 +63,7 @@ fun TodayScreen(store: Store, platform: Platform, nav: Nav) {
     val reduce = LocalReduceMotion.current
     val s by store.settings.collectAsState()
     val days by store.days.collectAsState()
-    val today = remember { platform.today() }
+    val today = rememberToday(platform)
     val f = remember(days, s, today) { Cycle.forecast(days, s, today) }
     val model = remember(f) { if (f.paused) pregnancyRing(f) else ringModel(f) }
     val log = days[today]
@@ -92,6 +92,11 @@ fun TodayScreen(store: Store, platform: Platform, nav: Nav) {
         if (model != null && f.paused) Text("The dotted part marks 37 to 42 weeks", style = Type.small.copy(fontSize = Type.small.fontSize * 0.9f), color = p.inkSoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Gap(18.dp)
 
+        // Urgent cards come first and stand apart from the routine ones further down.
+        val prompts = remember(days, f, s) { Advice.prompts(days, f, s) }
+        val urgent = prompts.filter { it.id in Advice.ALWAYS_SHOWN }
+        urgent.forEach { pr -> UrgentCard(pr, nav); Gap(14.dp) }
+
         if (f.paused) {
             PrimaryButton("Log today", Modifier.fillMaxWidth().testTag("logToday"), icon = Icons.Outlined.Add) { nav.go(Route.Log(today)) }
             Gap(14.dp)
@@ -107,7 +112,7 @@ fun TodayScreen(store: Store, platform: Platform, nav: Nav) {
                 SecondaryButton(
                     if (f.inPeriod) "Period logged" else "Period today",
                     Modifier.weight(1f).testTag("periodToday"), icon = if (f.inPeriod) Icons.Outlined.Check else Icons.Outlined.WaterDrop,
-                ) { store.saveDay(store.day(today).let { it.copy(period = !it.period, flow = if (it.period) 0 else it.flow) }) }
+                ) { store.setPeriod(today, !store.day(today).period) }
             }
         }
 
@@ -119,7 +124,7 @@ fun TodayScreen(store: Store, platform: Platform, nav: Nav) {
                 Text("Yesterday was logged as a period day.", style = Type.small, color = p.inkSoft)
                 Gap(14.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton("Yes", Modifier.weight(1f).testTag("stillYes")) { store.saveDay(store.day(today).copy(period = true)) }
+                    SecondaryButton("Yes", Modifier.weight(1f).testTag("stillYes")) { store.setPeriod(today, true) }
                     SecondaryButton("No, it has ended", Modifier.weight(1.4f).testTag("stillNo")) {
                         store.updateSettings { it.copy(periodEndAck = f.episodes.last().end) }
                     }
@@ -164,11 +169,11 @@ fun TodayScreen(store: Store, platform: Platform, nav: Nav) {
             else ChipFlow { summary.forEach { Pill(it, p.ink) } }
         }
 
-        val prompts = remember(days, f, s) { Advice.prompts(days, f, s) }
         val visibleGuides = remember(s.firstPeriods) { Library.visible(s) }
-        if (prompts.isNotEmpty()) {
+        val routine = prompts.filter { it.id !in Advice.ALWAYS_SHOWN }
+        if (routine.isNotEmpty()) {
             SectionLabel("Worth mentioning to a GP")
-            prompts.forEach { pr ->
+            routine.forEach { pr ->
                 SoftCard(Modifier.fillMaxWidth().testTag("prompt_${pr.id}")) {
                     Text(pr.title, style = Type.heading, color = p.ink)
                     Gap(6.dp)
@@ -188,6 +193,28 @@ fun TodayScreen(store: Store, platform: Platform, nav: Nav) {
             }
         }
         Gap(28.dp)
+    }
+}
+
+/** A card for bleeding that needs advice soon. It cannot be hidden and is never filed with the routine cards. */
+@Composable
+fun UrgentCard(pr: uk.jj.quietcycle.logic.Prompt, nav: Nav?) {
+    val p = LocalPalette.current
+    SoftCard(Modifier.fillMaxWidth().testTag("prompt_${pr.id}"), border = p.danger) {
+        Text("PLEASE READ", style = Type.label, color = p.danger)
+        Gap(4.dp)
+        Text(pr.title, style = Type.heading, color = p.ink)
+        Gap(6.dp)
+        Text(pr.body, style = Type.small, color = p.ink)
+        Gap(8.dp)
+        Text(pr.source, style = Type.small.copy(fontSize = Type.small.fontSize * 0.9f), color = p.inkSoft)
+        val guide = Library.forPrompt[pr.id]
+        if (nav != null && guide != null) {
+            Gap(6.dp)
+            Row(Modifier.offset(x = (-16).dp)) {
+                TextAction("Read more", modifier = Modifier.testTag("more_${pr.id}"), color = p.ink) { nav.go(Route.Article(guide)) }
+            }
+        }
     }
 }
 
@@ -310,7 +337,8 @@ fun HowScreen(store: Store, platform: Platform, nav: Nav) {
     val p = LocalPalette.current
     val s by store.settings.collectAsState()
     val days by store.days.collectAsState()
-    val f = remember(days, s) { Cycle.forecast(days, s, platform.today()) }
+    val today = rememberToday(platform)
+    val f = remember(days, s, today) { Cycle.forecast(days, s, today) }
     Column(Modifier.fillMaxSize()) {
         TopBar("How this is worked out", onBack = { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {

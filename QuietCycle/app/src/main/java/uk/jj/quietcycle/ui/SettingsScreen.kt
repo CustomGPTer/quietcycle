@@ -169,7 +169,8 @@ fun SettingsScreen(store: Store, platform: Platform, nav: Nav) {
         SectionLabel("Privacy")
         SoftCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 4.dp)) {
             ListRow(Icons.Outlined.Lock, "App lock", if (s.lockEnabled) (if (s.lockBiometric) "On · PIN or fingerprint" else "On · PIN") else "Off", trailing = {
-                Toggle(s.lockEnabled) { v -> if (v) nav.go(Route.LockSetup) else store.updateSettings { it.copy(lockEnabled = false, lockBiometric = false, pinHash = "", pinSalt = "") } }
+                // Turning the lock off needs the PIN (or fingerprint) first, so an unlocked phone left on the table is not enough.
+                Toggle(s.lockEnabled) { v -> nav.go(if (v) Route.LockSetup else Route.LockOff) }
             })
             Divider()
             ListRow(Icons.Outlined.Screenshot, "Block screenshots", "Also hides the app in your recent-apps view",
@@ -200,7 +201,7 @@ fun SettingsScreen(store: Store, platform: Platform, nav: Nav) {
                 Icon(Icons.Outlined.DeleteOutline, null, tint = p.danger); Spacer(Modifier.width(18.dp))
                 Column {
                     Text("Clear all data", style = Type.bodyMedium, color = p.danger)
-                    Text("Deletes every day you have logged and every setting. This can't be undone.", style = Type.small, color = p.inkSoft)
+                    Text("Deletes every day you have logged and every setting except the home-screen name and icon. This can't be undone.", style = Type.small, color = p.inkSoft)
                 }
             }
         }
@@ -250,9 +251,9 @@ fun SettingsScreen(store: Store, platform: Platform, nav: Nav) {
         onDismissRequest = { confirmClear = 0 },
         containerColor = p.surface,
         title = { Text(if (confirmClear == 1) "Clear all data?" else "Are you sure?", style = Type.heading, color = p.ink) },
-        text = { Text(if (confirmClear == 1) "Every logged day and every setting will be deleted from this phone." else "This really can't be undone.", style = Type.body, color = p.inkSoft) },
+        text = { Text(if (confirmClear == 1) "Every logged day, every setting, any reminders and any copies kept inside the app will be deleted from this phone. The home-screen name and icon stay as they are, so the app is still easy to find. Files you saved or shared elsewhere are not touched." else "This really can't be undone.", style = Type.body, color = p.inkSoft) },
         confirmButton = { TextAction(if (confirmClear == 1) "Continue" else "Delete everything", color = p.danger) {
-            if (confirmClear == 1) confirmClear = 2 else { store.clearAll(); confirmClear = 0; nav.home() }
+            if (confirmClear == 1) confirmClear = 2 else { store.clearAll(); platform.clearLeftovers(); platform.syncReminders(); confirmClear = 0; nav.home() }
         } },
         dismissButton = { TextAction("Keep my data") { confirmClear = 0 } },
     )
@@ -435,6 +436,15 @@ fun LockSetupScreen(store: Store, platform: Platform, nav: Nav) {
                 } else { error = "Those didn't match. Let's start again."; first = null; entry = "" }
             }
         }
+    }
+}
+
+/** Confirms the PIN before the lock is switched off. Cancelling leaves the lock exactly as it was. */
+@Composable
+fun LockOffScreen(store: Store, platform: Platform, nav: Nav) {
+    LockScreen(store, platform, title = "Enter your PIN to turn the lock off", onCancel = { nav.back() }) {
+        store.updateSettings { it.copy(lockEnabled = false, lockBiometric = false, pinHash = "", pinSalt = "", pinFails = 0, pinWaitUntil = 0) }
+        nav.back()
     }
 }
 

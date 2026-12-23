@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import uk.jj.quietcycle.data.DayLog
 import uk.jj.quietcycle.data.Store
+import uk.jj.quietcycle.logic.Advice
 import uk.jj.quietcycle.logic.Catalog
 import uk.jj.quietcycle.logic.Cycle
 import uk.jj.quietcycle.logic.Dates
@@ -59,7 +61,7 @@ fun LogScreen(store: Store, platform: Platform, nav: Nav, startDay: Long) {
     val p = LocalPalette.current
     val s by store.settings.collectAsState()
     val days by store.days.collectAsState()
-    val today = remember { platform.today() }
+    val today = rememberToday(platform)
     var day by remember { mutableLongStateOf(startDay.coerceAtMost(today)) }
     val log = days[day] ?: DayLog(day)
     fun save(next: DayLog) = store.saveDay(next)
@@ -81,16 +83,23 @@ fun LogScreen(store: Store, platform: Platform, nav: Nav, startDay: Long) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Gap(10.dp)
             SoftCard(Modifier.fillMaxWidth()) {
+                // In pregnancy mode the switch records bleeding, not a period, so it never restarts the count of weeks.
+                val bleeding = if (pregnant) log.spotting || log.period else log.period
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (pregnant) "Bleeding" else "Period", style = Type.heading, color = p.ink)
                         Text(if (pregnant) "Switch on if you have any bleeding today" else if (log.period) "This is a period day" else "Switch on if you are bleeding today", style = Type.small, color = p.inkSoft)
                     }
                     Box(Modifier.testTag("periodSwitch")) {
-                        Toggle(log.period) { on -> save(if (on) log.copy(period = true, spotting = false) else log.copy(period = false, flow = 0, tags = log.tags.filterNot { it.startsWith("heavy.") }.toSet())) }
+                        Toggle(bleeding) { on ->
+                            save(
+                                if (pregnant) (if (on) log.copy(spotting = true) else Store.periodOff(log).copy(spotting = false))
+                                else if (on) Store.periodOn(log) else Store.periodOff(log)
+                            )
+                        }
                     }
                 }
-                AnimatedVisibility(log.period) {
+                AnimatedVisibility(log.period && !pregnant) {
                     Column {
                         Gap(16.dp)
                         Text("Flow", style = Type.smallMedium, color = p.ink)
@@ -105,12 +114,17 @@ fun LogScreen(store: Store, platform: Platform, nav: Nav, startDay: Long) {
                 }
                 Gap(16.dp)
                 Text("Other bleeding", style = Type.smallMedium, color = p.ink)
-                AnimatedVisibility(!log.period) {
+                AnimatedVisibility(!log.period && !pregnant) {
                     Column {
                         CheckRow("Spotting or bleeding between periods", log.spotting, Modifier.testTag("spotting")) { save(log.copy(spotting = !log.spotting)) }
                     }
                 }
                 if (!s.firstPeriods) CheckRow("Bleeding after sex", log.has(Catalog.AFTER_SEX)) { save(log.toggle(Catalog.AFTER_SEX)) }
+            }
+            // Bleeding in pregnancy gets its advice right here, at the moment it is logged.
+            if (pregnant && Advice.bled(log)) {
+                Gap(12.dp)
+                UrgentCard(Advice.pregnancyBleeding(), null)
             }
             Gap(12.dp)
             SoftCard(Modifier.fillMaxWidth()) {
@@ -158,7 +172,7 @@ fun CheckRow(text: String, checked: Boolean, modifier: Modifier = Modifier, onCl
     val p = LocalPalette.current
     val fill by animateColorAsState(if (checked) p.ink else Color.Transparent, tween(160), label = "tick")
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Checkbox, onClick = onClick).padding(vertical = 10.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() }).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(24.dp).clip(CircleShape).background(fill).border(1.5.dp, if (checked) p.ink else p.inkFaint, CircleShape), contentAlignment = Alignment.Center) {

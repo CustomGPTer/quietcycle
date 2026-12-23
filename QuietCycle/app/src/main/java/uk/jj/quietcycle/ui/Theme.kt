@@ -42,6 +42,8 @@ data class Palette(
     /** Period days. Fixed, so it means the same thing whatever accent is chosen. */
     val period: Color,
     val periodSoft: Color,
+    /** Text and marks drawn on a period fill: white on the deep pink of the light theme, near-black on the light pink of the dark theme. */
+    val onPeriod: Color,
     /** Estimated fertile days and the ovulation range. */
     val fertile: Color,
     val fertileSoft: Color,
@@ -72,17 +74,17 @@ fun palette(dark: Boolean, accent: Int): Palette {
     return if (!dark) Palette(
         dark = false,
         bg = Color(0xFFF4EFE9), surface = Color(0xFFFBF8F5), inset = Color(0xFFECE5DE), line = Color(0xFFE3DAD1),
-        ink = Color(0xFF221C28), inkSoft = Color(0xFF675F6C), inkFaint = Color(0xFF9B939F), onInk = Color(0xFFFBF8F5),
+        ink = Color(0xFF221C28), inkSoft = Color(0xFF675F6C), inkFaint = Color(0xFF6F6873), onInk = Color(0xFFFBF8F5),
         low = Color(0xFF4F7F5F), mid = Color(0xFFAE7B22), high = Color(0xFFB4523C),
         accent = a.light, accentSoft = a.light.copy(alpha = 0.14f), danger = Color(0xFFB4523C),
-        period = Color(0xFFB5506F), periodSoft = Color(0xFFF3D9E0), fertile = Color(0xFF3B8180), fertileSoft = Color(0xFFD3E9E7),
+        period = Color(0xFFB5506F), periodSoft = Color(0xFFF3D9E0), onPeriod = Color.White, fertile = Color(0xFF3B8180), fertileSoft = Color(0xFFD3E9E7),
     ) else Palette(
         dark = true,
         bg = Color(0xFF17141B), surface = Color(0xFF211D26), inset = Color(0xFF2C2731), line = Color(0xFF39333F),
-        ink = Color(0xFFF1ECF2), inkSoft = Color(0xFFB9B1BD), inkFaint = Color(0xFF857D89), onInk = Color(0xFF1B171F),
+        ink = Color(0xFFF1ECF2), inkSoft = Color(0xFFB9B1BD), inkFaint = Color(0xFF9A929E), onInk = Color(0xFF1B171F),
         low = Color(0xFF86B893), mid = Color(0xFFDDAA4E), high = Color(0xFFE0806A),
         accent = a.dark, accentSoft = a.dark.copy(alpha = 0.16f), danger = Color(0xFFE0806A),
-        period = Color(0xFFE596AF), periodSoft = Color(0xFF4A2B38), fertile = Color(0xFF7CC3C1), fertileSoft = Color(0xFF23403F),
+        period = Color(0xFFE596AF), periodSoft = Color(0xFF4A2B38), onPeriod = Color(0xFF1B171F), fertile = Color(0xFF7CC3C1), fertileSoft = Color(0xFF23403F),
     )
 }
 

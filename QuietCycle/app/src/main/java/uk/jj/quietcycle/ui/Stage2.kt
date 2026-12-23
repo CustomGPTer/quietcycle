@@ -37,6 +37,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -206,6 +208,9 @@ fun WellbeingCard(log: DayLog, s: Settings, save: (DayLog) -> Unit) {
         CountRow("Sleep", if (log.sleep == 0) "–" else Units.sleep(log.sleep), log.sleep > 0, "sleepMore",
             { save(log.copy(sleep = (log.sleep - 30).coerceAtLeast(0))) }, { save(log.copy(sleep = if (log.sleep == 0) 420 else (log.sleep + 30).coerceAtMost(960))) })
         Gap(6.dp)
+        // What is typed is kept as typed. Only a valid value is saved; an empty box clears the weight; anything else
+        // shows a message and leaves the last saved weight as it was.
+        var error by remember(log.day, s.stones) { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Weight", style = Type.bodyMedium, color = p.ink, modifier = Modifier.weight(1f))
             val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = p.ink, unfocusedBorderColor = p.line, cursorColor = p.ink)
@@ -214,27 +219,34 @@ fun WellbeingCard(log: DayLog, s: Settings, save: (DayLog) -> Unit) {
                 var st by remember(log.day) { mutableStateOf(if (log.weight > 0) "$st0" else "") }
                 var lb by remember(log.day) { mutableStateOf(if (log.weight > 0) "$lb0" else "") }
                 fun push() {
-                    val a = st.toIntOrNull() ?: 0; val b = lb.toIntOrNull() ?: 0
-                    save(log.copy(weight = if (a in 3..50 && b in 0..13) Units.fromStones(a, b) else 0))
+                    if (st.isEmpty() && lb.isEmpty()) { error = false; save(log.copy(weight = 0)); return }
+                    val a = st.toIntOrNull(); val b = if (lb.isEmpty()) 0 else lb.toIntOrNull()
+                    if (a != null && b != null && a in 3..50 && b in 0..13) { error = false; save(log.copy(weight = Units.fromStones(a, b))) } else error = true
                 }
                 OutlinedTextField(st, { st = it.filter(Char::isDigit).take(2); push() }, singleLine = true, modifier = Modifier.width(84.dp), shape = RoundedCornerShape(16.dp),
-                    textStyle = Type.body.copy(color = p.ink), suffix = { Text("st", style = Type.small, color = p.inkSoft) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = colors)
+                    textStyle = Type.body.copy(color = p.ink), suffix = { Text("st", style = Type.small, color = p.inkSoft) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = colors, isError = error)
                 Spacer(Modifier.width(8.dp))
                 OutlinedTextField(lb, { lb = it.filter(Char::isDigit).take(2); push() }, singleLine = true, modifier = Modifier.width(84.dp), shape = RoundedCornerShape(16.dp),
-                    textStyle = Type.body.copy(color = p.ink), suffix = { Text("lb", style = Type.small, color = p.inkSoft) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = colors)
+                    textStyle = Type.body.copy(color = p.ink), suffix = { Text("lb", style = Type.small, color = p.inkSoft) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = colors, isError = error)
             } else {
-                var kg by remember(log.day) { mutableStateOf(if (log.weight > 0) "%.1f".format(log.weight / 1000.0) else "") }
+                var kg by remember(log.day) { mutableStateOf(if (log.weight > 0) "%.1f".format(java.util.Locale.UK, log.weight / 1000.0) else "") }
                 OutlinedTextField(
                     kg, { v ->
-                        kg = v.filter { it.isDigit() || it == '.' }.take(5)
-                        val n = kg.toDoubleOrNull()
-                        save(log.copy(weight = if (n != null && n in 20.0..300.0) Math.round(n * 1000).toInt() else 0))
+                        // A decimal comma ("65,5") is read the same as a point.
+                        kg = v.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
+                        if (kg.isEmpty()) { error = false; save(log.copy(weight = 0)) }
+                        else {
+                            val n = Units.parseKg(kg)
+                            if (n != null) { error = false; save(log.copy(weight = n)) } else error = true
+                        }
                     },
                     singleLine = true, modifier = Modifier.width(132.dp).testTag("weight"), shape = RoundedCornerShape(16.dp), textStyle = Type.body.copy(color = p.ink),
-                    suffix = { Text("kg", style = Type.small, color = p.inkSoft) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), colors = colors,
+                    suffix = { Text("kg", style = Type.small, color = p.inkSoft) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), colors = colors, isError = error,
                 )
             }
         }
+        if (error) Text(if (s.stones) "Use 3 to 50 stones and 0 to 13 pounds. Your last saved weight is kept." else "Use a weight from 20 to 300 kg. Your last saved weight is kept.",
+            style = Type.small, color = p.danger, modifier = Modifier.testTag("weightError"))
     }
 }
 
@@ -244,21 +256,18 @@ fun PmsCard(log: DayLog, save: (DayLog) -> Unit) {
     SoftCard(Modifier.fillMaxWidth().testTag("pmsCard")) {
         Text("PMS diary", style = Type.heading, color = p.ink)
         Gap(2.dp)
-        Text("Rate today: 0 none, 1 mild, 2 moderate, 3 severe.", style = Type.small, color = p.inkSoft)
+        Text("Rate today: 0 none, 1 mild, 2 moderate, 3 severe. Rate what you can; anything left blank is not counted.", style = Type.small, color = p.inkSoft)
         Gap(10.dp)
         Catalog.pms.forEach { item ->
             val v = log.pms[item.id]
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                 Text(item.label, style = Type.body, color = p.ink, modifier = Modifier.weight(1f))
                 (0..3).forEach { n ->
                     val on = v == n
                     Box(
                         Modifier.padding(start = 6.dp).size(38.dp).clip(CircleShape).background(if (on) p.ink else Color.Transparent).border(1.5.dp, if (on) p.ink else p.line, CircleShape)
-                            .clickable(role = Role.RadioButton) {
-                                // Rating one item fills the rest in as "none", so a day is never half recorded.
-                                val base = if (log.pms.isEmpty()) Catalog.pms.associate { it.id to 0 } else log.pms
-                                save(log.copy(pms = base + (item.id to n)))
-                            }
+                            // Only the item tapped is recorded. Items not rated stay blank rather than being counted as "none".
+                            .selectable(selected = on, role = Role.RadioButton) { save(log.copy(pms = log.pms + (item.id to n))) }
                             .semantics { contentDescription = "${item.label}: ${Catalog.pmsScale[n]}" },
                         contentAlignment = Alignment.Center,
                     ) { Text("$n", style = Type.smallMedium, color = if (on) p.onInk else p.inkSoft) }
@@ -278,7 +287,7 @@ fun PmsScreen(store: Store, platform: Platform, nav: Nav) {
     val p = LocalPalette.current
     val s by store.settings.collectAsState()
     val days by store.days.collectAsState()
-    val today = remember { platform.today() }
+    val today = rememberToday(platform)
     val reduce = LocalReduceMotion.current
     val grow = remember { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduce) grow.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
@@ -306,13 +315,15 @@ fun PmsScreen(store: Store, platform: Platform, nav: Nav) {
             if (s.pmsStart > 0) {
                 SectionLabel("Progress")
                 SoftCard(Modifier.fillMaxWidth().testTag("pmsProgress")) {
-                    Text("${sum.comparisons.coerceAtMost(Pms.CYCLES_NEEDED)} of ${Pms.CYCLES_NEEDED} periods covered · ${Dates.days(sum.daysRecorded)} recorded", style = Type.bodyMedium, color = p.ink)
+                    Text("${sum.comparisons.coerceAtMost(Pms.CYCLES_NEEDED)} of ${Pms.CYCLES_NEEDED} periods rated before and after · ${Dates.days(sum.daysRecorded)} recorded", style = Type.bodyMedium, color = p.ink)
                     Gap(10.dp)
                     Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(p.inset)) {
                         Box(Modifier.fillMaxWidth((sum.comparisons.coerceAtMost(Pms.CYCLES_NEEDED)).toFloat() / Pms.CYCLES_NEEDED * grow.value).fillMaxHeight().clip(CircleShape).background(p.accent))
                     }
                     Gap(10.dp)
-                    Text("A period is covered once the week before it and the week after it ends have both passed while the diary was on.", style = Type.small, color = p.inkSoft)
+                    Text("A period counts once you have rated at least one day in the week before it and one day in the week after it ends." +
+                        if (sum.elapsed > sum.comparisons) " ${sum.elapsed - sum.comparisons} more ${if (sum.elapsed - sum.comparisons == 1) "period has" else "periods have"} passed without ratings on both sides." else "",
+                        style = Type.small, color = p.inkSoft)
                 }
             }
             if (sum.rows.isNotEmpty()) {
@@ -330,7 +341,8 @@ fun PmsScreen(store: Store, platform: Platform, nav: Nav) {
                     }
                     val higher = sum.rows.count { it.higherBefore }
                     Text(
-                        "Average rating on the 0 to 3 scale. " + when (higher) {
+                        "Average rating on the 0 to 3 scale, from ${sum.beforeDays} rated ${if (sum.beforeDays == 1) "day" else "days"} before and ${sum.afterDays} after, " +
+                            "across ${sum.comparisons} ${if (sum.comparisons == 1) "period" else "periods"}. " + when (higher) {
                             0 -> "Nothing scored clearly higher in the week before your period than in the week after."
                             1 -> "1 item scored clearly higher in the week before your period than in the week after."
                             else -> "$higher items scored clearly higher in the week before your period than in the week after."

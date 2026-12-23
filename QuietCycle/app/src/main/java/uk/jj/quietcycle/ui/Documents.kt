@@ -168,6 +168,10 @@ object Documents {
         }
 
         if (r.isEmpty) { y += 18f; lines("Nothing has been logged in this time.", paint(f.body, 10.5f, SOFT), M, w, 15f) }
+        else if (r.tables.isEmpty() && r.notes.isEmpty() && r.counts.isEmpty()) {
+            y += 18f
+            lines("${r.loggedDays} ${if (r.loggedDays == 1) "day was" else "days were"} logged in this time. Nothing logged falls under the headings above.", paint(f.body, 10.5f, SOFT), M, w, 15f)
+        }
 
         footer(); sink.finish()
         return page
@@ -207,6 +211,28 @@ object Documents {
             override fun finish() {}
         }, total)
         return out
+    }
+
+    /**
+     * A light preview for the screen: the first [maxPages] pages as pictures and the total page count. Later pages are
+     * laid out but not drawn, so a long report does not fill the memory. The PDF always has every page.
+     */
+    fun preview(context: Context, r: Report, scale: Float = 1f, maxPages: Int = 6): Pair<List<Bitmap>, Int> {
+        val total = draw(context, r, Counting(), 0)
+        val out = ArrayList<Bitmap>()
+        val scratch = Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+        var n = 0
+        draw(context, r, object : Sink {
+            override fun start(): Canvas {
+                n++
+                if (n > maxPages) return scratch
+                val b = Bitmap.createBitmap((PAGE_W * scale).toInt(), (PAGE_H * scale).toInt(), Bitmap.Config.ARGB_8888)
+                out += b
+                return Canvas(b).apply { drawColor(0xFFFFFFFF.toInt()); scale(scale, scale) }
+            }
+            override fun finish() {}
+        }, total)
+        return out to n
     }
 
     // ---------------------------------------------------------------- The share card

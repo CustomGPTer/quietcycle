@@ -40,6 +40,14 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,6 +79,8 @@ interface Platform {
     fun askBiometric(onSuccess: () -> Unit)
     fun setSecure(on: Boolean)
     fun now(): Long = System.currentTimeMillis()
+    /** Time since the phone started, which changing the clock does not affect. */
+    fun elapsed(): Long = android.os.SystemClock.elapsedRealtime()
     /** Today as an epoch day in the phone's own time zone. */
     fun today(): Long = LocalDate.now().toEpochDay()
     val versionName: String
@@ -85,6 +95,10 @@ interface Platform {
     fun askNotifications(done: (Boolean) -> Unit)
     /** Sets the reminder alarms again from the diary as it is now. */
     fun syncReminders()
+    /** After "Clear all data": removes the app's own temporary copies (shared files) and any reminder still showing. */
+    fun clearLeftovers() {}
+    /** Why the last file the person picked could not be read (too large or unreadable), or null if they simply cancelled. */
+    fun lastOpenError(): String? = null
 }
 
 object Links {
@@ -103,6 +117,7 @@ sealed interface Route {
     data object SourcesList : Route
     data object AppIcon : Route
     data object LockSetup : Route
+    data object LockOff : Route
     data object Licences : Route
     data object ModeSelect : Route
     data object PmsDiary : Route
@@ -148,26 +163,33 @@ fun QuietRoot(
     showSplash: Boolean = true,
 ) {
     val settings by store.settings.collectAsState()
+    val loadFailed by store.loadFailed.collectAsState()
+    val saveFailed by store.saveFailed.collectAsState()
     var splash by rememberSaveable { mutableStateOf(showSplash) }
     LaunchedEffect(settings.blockScreenshots) { platform.setSecure(settings.blockScreenshots) }
     QuietTheme(settings.theme, settings.accent, settings.reduceMotion) {
         val p = LocalPalette.current
         Box(Modifier.fillMaxSize().background(p.bg)) {
+            val reduce = LocalReduceMotion.current
             when {
                 splash -> Splash(settings.appTitle) { splash = false }
+                // A diary that is there but cannot be opened is never treated as a new install.
+                loadFailed -> RecoveryScreen(store)
                 !settings.onboarded -> Onboarding(store, platform)
-                gate.locked && settings.lockEnabled -> LockScreen(settings, platform) { gate.locked = false }
+                gate.locked && settings.lockEnabled -> LockScreen(store, platform) { gate.locked = false }
                 else -> {
                     BackHandler(enabled = nav.stack.size > 1 || nav.tab != 0) { nav.back() }
                     AnimatedContent(
                         targetState = nav.top,
                         transitionSpec = {
-                            (fadeIn(tween(260)) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 18 }) togetherWith fadeOut(tween(160))
+                            if (reduce) EnterTransition.None togetherWith ExitTransition.None
+                            else (fadeIn(tween(260)) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 18 }) togetherWith fadeOut(tween(160))
                         },
                         label = "route",
                     ) { route -> RouteContent(route, store, platform, nav) }
                 }
             }
+            if (saveFailed && !loadFailed && !splash) SaveFailedBanner(store, Modifier.align(Alignment.TopCenter))
         }
     }
 }
@@ -181,6 +203,7 @@ private fun RouteContent(route: Route, store: Store, platform: Platform, nav: Na
         Route.SourcesList -> SourcesScreen(nav)
         Route.AppIcon -> AppIconScreen(store, platform, nav)
         Route.LockSetup -> LockSetupScreen(store, platform, nav)
+        Route.LockOff -> LockOffScreen(store, platform, nav)
         Route.Licences -> LicencesScreen(nav)
         Route.ModeSelect -> ModeScreen(store, platform, nav)
         Route.PmsDiary -> PmsScreen(store, platform, nav)
@@ -198,7 +221,8 @@ private fun TabsHost(store: Store, platform: Platform, nav: Nav) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            AnimatedContent(nav.tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
+            val reduce = LocalReduceMotion.current
+            AnimatedContent(nav.tab, transitionSpec = { if (reduce) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
                 when (t) {
                     0 -> TodayScreen(store, platform, nav)
                     1 -> CalendarScreen(store, platform, nav)
@@ -225,13 +249,62 @@ private fun TabsHost(store: Store, platform: Platform, nav: Nav) {
 private fun RowScope.NavItem(label: String, icon: ImageVector, selectedIcon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     Column(
-        Modifier.weight(1f).clip(CircleShape).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab, onClick = onClick).padding(vertical = 6.dp),
+        Modifier.weight(1f).clip(CircleShape)
+            .selectable(selected = selected, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.clip(CircleShape).background(if (selected) p.inset else p.bg).padding(horizontal = 18.dp, vertical = 4.dp)) {
-            Icon(if (selected) selectedIcon else icon, label, tint = if (selected) p.ink else p.inkSoft, modifier = Modifier.size(24.dp))
+            Icon(if (selected) selectedIcon else icon, null, tint = if (selected) p.ink else p.inkSoft, modifier = Modifier.size(24.dp))
         }
         Text(label, style = Type.small.copy(fontSize = Type.small.fontSize * 0.9f), color = if (selected) p.ink else p.inkSoft)
+    }
+}
+
+/** Shown when the diary on this phone could not be opened. Nothing is written until the person decides what to do. */
+@Composable
+fun RecoveryScreen(store: Store) {
+    val p = LocalPalette.current
+    var failedAgain by remember { mutableStateOf(false) }
+    var confirm by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
+        Gap(24.dp)
+        Text("Your diary could not be opened", style = Type.title, color = p.ink)
+        Gap(10.dp)
+        Text("It is still on this phone and nothing has been changed or deleted. This can happen for a moment after the phone restarts or updates. Please try again.",
+            style = Type.body, color = p.inkSoft)
+        if (failedAgain) { Gap(10.dp); Text("It still could not be opened.", style = Type.body, color = p.danger) }
+        Gap(22.dp)
+        PrimaryButton("Try again", Modifier.fillMaxWidth().testTag("recoverRetry")) { failedAgain = !store.retryLoad() }
+        Gap(28.dp)
+        Text("If it never opens", style = Type.heading, color = p.ink)
+        Gap(6.dp)
+        Text("You can start a new, empty diary. The one that could not be opened is kept on this phone as a separate copy. If you have a backup file, you can restore it afterwards from Settings, Back up and export.",
+            style = Type.small, color = p.inkSoft)
+        Gap(12.dp)
+        SecondaryButton("Start a new diary", Modifier.fillMaxWidth().testTag("recoverNew")) { confirm = 1 }
+    }
+    if (confirm > 0) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirm = 0 },
+        containerColor = p.surface,
+        title = { Text(if (confirm == 1) "Start a new diary?" else "Are you sure?", style = Type.heading, color = p.ink) },
+        text = { Text(if (confirm == 1) "The app will start again as if new. Your old diary stays on the phone as a separate copy, but this app will not show it." else "Only do this if trying again has not worked.", style = Type.body, color = p.inkSoft) },
+        confirmButton = { TextAction(if (confirm == 1) "Continue" else "Start a new diary", color = p.danger) { if (confirm == 1) confirm = 2 else { confirm = 0; store.startNewDiary() } } },
+        dismissButton = { TextAction("Go back") { confirm = 0 } },
+    )
+}
+
+/** Shown over every screen when the last change could not be saved. The last saved copy is still safe. */
+@Composable
+fun SaveFailedBanner(store: Store, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Row(
+        modifier.statusBarsPadding().padding(12.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(p.surface)
+            .border(1.5.dp, p.danger, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp).testTag("saveFailed"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Your last change could not be saved. Your earlier entries are safe.", style = Type.small, color = p.ink, modifier = Modifier.weight(1f))
+        TextAction("Try again", color = p.danger) { store.retrySave() }
     }
 }
 

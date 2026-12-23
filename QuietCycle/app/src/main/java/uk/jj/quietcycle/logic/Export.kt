@@ -25,11 +25,14 @@ object Csv {
     fun build(days: Map<Long, DayLog>, s: Settings): String {
         val episodes = Cycle.episodes(days.values.filter { it.period }.map { it.day })
         val sex = s.sexVisible
+        // What is hidden in first-periods mode is left out of the spreadsheet too, the same as in the report.
+        val tests = !s.firstPeriods
         val head = buildList {
             add("Date"); add("Cycle day"); add("Period"); add("Flow"); add("Spotting"); add("Signs of a heavy period"); add("Pain")
             add("Body"); add("Mood"); add("Perimenopause"); add("Discharge")
             if (sex) { add("Sex and intimacy"); add("Bleeding after sex") }
-            add("Tests"); add("Water (glasses)"); add("Weight (kg)"); add("Sleep (hours)")
+            if (tests) add("Tests")
+            add("Water (glasses)"); add("Weight (kg)"); add("Sleep (hours)")
             Catalog.pms.forEach { add("PMS diary: ${it.label}") }
             add("Note")
         }
@@ -46,7 +49,7 @@ object Csv {
                 add(Catalog.pain.getOrNull(log.pain - 1).orEmpty())
                 add(labels(log, "sym.")); add(labels(log, "mood.")); add(labels(log, "peri.")); add(labels(log, "dis."))
                 if (sex) { add(labels(log, "sex.")); add(if (Catalog.AFTER_SEX in log.tags) "Yes" else "") }
-                add(labels(log, "test."))
+                if (tests) add(labels(log, "test."))
                 add(if (log.water > 0) log.water.toString() else "")
                 add(if (log.weight > 0) "%.1f".format(java.util.Locale.UK, log.weight / 1000.0) else "")
                 add(if (log.sleep > 0) "%.2f".format(java.util.Locale.UK, log.sleep / 60.0) else "")
